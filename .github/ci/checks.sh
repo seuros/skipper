@@ -7,4 +7,4 @@ mbx check --locked --no-default-features
 for feature in github gitlab tea; do
   mbx check --locked --no-default-features --features "$feature"
 done
-cargo publish --dry-run --locked
+mbx publish --dry-run --locked
