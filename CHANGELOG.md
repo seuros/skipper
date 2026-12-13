@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.8](https://github.com/seuros/skipper/compare/skipper-v0.11.7...skipper-v0.11.8) (2026-12-13)
+
+
+### Bug Fixes
+
+* **deps:** move to rama 0.5 and mcp-host 0.30 ([009660b](https://github.com/seuros/skipper/commit/009660b01b05bccf19a1dc1ccc4980316d0951eb))
+
 ## [0.11.7](https://github.com/seuros/skipper/compare/skipper-v0.11.6...skipper-v0.11.7) (2026-11-26)
 
 - Stage and commit directly in a tracked submodule without changing the parent index.
