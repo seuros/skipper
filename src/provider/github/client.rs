@@ -168,8 +168,7 @@ async fn send_once<B: Serialize + Sync + ?Sized>(
         request = request.json(body);
     }
 
-    let response = request
-        .send_with_timeout(TIMEOUT)
+    let response = Box::pin(request.send_with_timeout(TIMEOUT))
         .await
         .map_err(|e| crate::provider::http_error(API, e))?;
 
