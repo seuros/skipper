@@ -218,7 +218,7 @@ async fn test_watch_rides_out_network_failures() {
         },
         || Ok(vec![check("build", "pass"), check("test", "pass")]),
     ]);
-    let watch = watch_checks(poll, true, 10 * MINUTE, TICK).await.unwrap();
+    let watch = watch_checks(poll, true, 10 * MINUTE, TICK, |_| {}).await.unwrap();
     assert!(!watch.timed_out, "a call's own timeout is not the watch deadline");
     assert_eq!(CheckCounts::tally(&watch.checks).conclusion(), "success");
     assert_eq!(calls.get(), 5);
@@ -230,7 +230,7 @@ async fn test_watch_deadline_reports_last_snapshot() {
         scripted(vec![|| Ok(vec![check("build", "pass"), check("test", "pending")]), || {
             Err(reset())
         }]);
-    let watch = watch_checks(poll, true, MINUTE, TICK).await.unwrap();
+    let watch = watch_checks(poll, true, MINUTE, TICK, |_| {}).await.unwrap();
     assert!(watch.timed_out);
     assert_eq!(CheckCounts::tally(&watch.checks).pending, 1);
 }
@@ -238,7 +238,7 @@ async fn test_watch_deadline_reports_last_snapshot() {
 #[tokio::test(start_paused = true)]
 async fn test_watch_fails_when_no_poll_gets_through() {
     let (calls, poll) = scripted(vec![|| Err(reset())]);
-    let error = watch_checks(poll, true, MINUTE, TICK).await.unwrap_err();
+    let error = watch_checks(poll, true, MINUTE, TICK, |_| {}).await.unwrap_err();
     assert!(error.to_string().contains("connection reset"));
     assert!(calls.get() > 1, "network failures are retried until the deadline");
 }
@@ -248,7 +248,7 @@ async fn test_watch_stops_at_once_on_other_errors() {
     let (calls, poll) = scripted(vec![|| {
         Err(CliError::execution_failed("gh", 1, "no pull requests found for branch \"x\""))
     }]);
-    assert!(watch_checks(poll, true, MINUTE, TICK).await.is_err());
+    assert!(watch_checks(poll, true, MINUTE, TICK, |_| {}).await.is_err());
     assert_eq!(calls.get(), 1);
 }
 
@@ -260,12 +260,12 @@ async fn test_watch_fail_fast() {
         }];
 
     let (calls, poll) = scripted(script.clone());
-    let watch = watch_checks(poll, true, MINUTE, TICK).await.unwrap();
+    let watch = watch_checks(poll, true, MINUTE, TICK, |_| {}).await.unwrap();
     assert_eq!(calls.get(), 1, "fail_fast returns on the first failure");
     assert_eq!(CheckCounts::tally(&watch.checks).pending, 1);
 
     let (calls, poll) = scripted(script);
-    let watch = watch_checks(poll, false, MINUTE, TICK).await.unwrap();
+    let watch = watch_checks(poll, false, MINUTE, TICK, |_| {}).await.unwrap();
     assert_eq!(calls.get(), 2, "without fail_fast the watch waits for every check");
     assert_eq!(CheckCounts::tally(&watch.checks).pending, 0);
 }

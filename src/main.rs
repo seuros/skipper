@@ -13,6 +13,7 @@ mod environment;
 mod error;
 mod executor;
 mod git;
+mod heartbeat;
 mod mcp;
 #[cfg(feature = "github")]
 mod pr_watch;

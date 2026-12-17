@@ -1,6 +1,7 @@
 use super::{
     Ctx, Deserialize, JsonSchema, Parameters, SkipperServer, ToolError, cli_error, mcp_tool,
 };
+use crate::heartbeat::Heartbeat;
 use crate::pr_watch::{EventKind, EventKinds, PrEvent, PrSnapshot};
 use serde::Serialize;
 use std::sync::Arc;
@@ -44,7 +45,7 @@ impl SkipperServer {
     )]
     async fn pr_watch(
         &self,
-        _ctx: Ctx<'_>,
+        ctx: Ctx<'_>,
         params: Parameters<PrWatchParams>,
     ) -> Result<PrWatchResult, ToolError> {
         self.require_github()?;
@@ -67,7 +68,12 @@ impl SkipperServer {
         };
 
         let wait = Duration::from_secs(params.0.wait_secs.unwrap_or(600).clamp(10, 3600));
-        let (events, timed_out) = blocker.wait(wait).await;
+        let heartbeat = Heartbeat::new(
+            ctx.progress(),
+            wait,
+            format!("events on PR #{pr} and the other watched PRs"),
+        );
+        let (events, timed_out) = heartbeat.during(blocker.wait(wait)).await;
         drop(blocker);
 
         Ok(PrWatchResult {

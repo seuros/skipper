@@ -2,6 +2,7 @@ use super::{
     Ctx, Deserialize, JsonSchema, Parameters, SkipperServer, ToolError, cli_error, mcp_tool,
 };
 use crate::error::Result;
+use crate::heartbeat::Heartbeat;
 use crate::provider::github::{DatedRun, GitHubProvider, OpenPr, PrState};
 use crate::watch_until::{Forge, Outcome, Step};
 use crate::workspace::ForgeRepo;
@@ -48,7 +49,7 @@ impl SkipperServer {
     )]
     async fn watch_until(
         &self,
-        _ctx: Ctx<'_>,
+        ctx: Ctx<'_>,
         params: Parameters<WatchUntilParams>,
     ) -> std::result::Result<Outcome, ToolError> {
         self.require_github()?;
@@ -60,6 +61,14 @@ impl SkipperServer {
         let wait = Duration::from_secs(params.wait_secs.unwrap_or(3600).clamp(30, 14_400));
         let forge = GithubForge { gh: GitHubProvider::new(), repo };
 
-        Ok(crate::watch_until::run(&forge, &params.steps, wait, jiff::Timestamp::now()).await)
+        let heartbeat = Heartbeat::new(ctx.progress(), wait, "the first step");
+        let chain = crate::watch_until::run(
+            &forge,
+            &params.steps,
+            wait,
+            jiff::Timestamp::now(),
+            &heartbeat,
+        );
+        Ok(heartbeat.during(chain).await)
     }
 }

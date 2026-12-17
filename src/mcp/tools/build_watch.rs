@@ -1,6 +1,7 @@
 use super::{
     Ctx, Deserialize, JsonSchema, Parameters, SkipperServer, ToolError, cli_error, mcp_tool,
 };
+use crate::heartbeat::Heartbeat;
 use crate::provider::BuildRun;
 use deadline_machines::Deadline;
 use deadline_machines::tokio_support::TokioClock;
@@ -55,7 +56,7 @@ impl SkipperServer {
     )]
     async fn build_watch(
         &self,
-        _ctx: Ctx<'_>,
+        ctx: Ctx<'_>,
         params: Parameters<BuildWatchParams>,
     ) -> Result<BuildWatchResult, ToolError> {
         let params = params.0;
@@ -69,7 +70,11 @@ impl SkipperServer {
                     "pass run_id or commit, not both".to_string(),
                 ));
             }
-            return self.watch_commit(provider.as_ref(), &rev, wait, interval).await;
+            let heartbeat =
+                Heartbeat::new(ctx.progress(), wait, format!("the CI runs of commit {rev}"));
+            return heartbeat
+                .during(self.watch_commit(provider.as_ref(), &rev, wait, interval, &heartbeat))
+                .await;
         }
 
         let target = provider.ci_target(&self.env).map_err(cli_error)?;
@@ -84,16 +89,27 @@ impl SkipperServer {
         let clock = TokioClock::new();
         let deadline = Deadline::after(clock.now(), wait);
         let initial_status = initial.status;
+        let heartbeat = Heartbeat::new(
+            ctx.progress(),
+            wait,
+            format!("CI run {} to leave {initial_status}", initial.id),
+        );
         let mut current = initial;
-        while !deadline.is_expired(clock.now()) {
-            tokio::time::sleep(deadline.clamp_sleep(clock.now(), interval)).await;
+        let polling = async {
+            while !deadline.is_expired(clock.now()) {
+                tokio::time::sleep(deadline.clamp_sleep(clock.now(), interval)).await;
 
-            current =
-                provider.ci_run(&self.env, &target, Some(&current.id)).await.map_err(cli_error)?;
-            if current.status != initial_status {
-                break;
+                current = provider
+                    .ci_run(&self.env, &target, Some(&current.id))
+                    .await
+                    .map_err(cli_error)?;
+                if current.status != initial_status {
+                    break;
+                }
             }
-        }
+            Ok::<(), ToolError>(())
+        };
+        heartbeat.during(polling).await?;
 
         let changed = current.status != initial_status;
         Ok(BuildWatchResult::run(current, changed, clock.now().as_secs()))
@@ -107,6 +123,7 @@ impl SkipperServer {
         rev: &str,
         wait: Duration,
         interval: Duration,
+        heartbeat: &Heartbeat,
     ) -> Result<BuildWatchResult, ToolError> {
         use crate::environment::Environment as _;
 
@@ -123,7 +140,14 @@ impl SkipperServer {
             && !deadline.is_expired(clock.now())
         {
             tokio::time::sleep(deadline.clamp_sleep(clock.now(), interval)).await;
-            latest = Some(provider.ci_runs_for_commit(&target, &sha).await.map_err(cli_error)?);
+            let runs = provider.ci_runs_for_commit(&target, &sha).await.map_err(cli_error)?;
+            let running = runs.iter().filter(|run| !run.is_terminal()).count();
+            heartbeat.waiting_on(format!(
+                "the CI runs of commit {}: {running} of {} still running",
+                &sha[..sha.len().min(12)],
+                runs.len()
+            ));
+            latest = Some(runs);
         }
         let changed = latest.as_ref().is_some_and(|runs| *runs != initial);
         let runs = latest.unwrap_or(initial);

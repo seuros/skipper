@@ -113,6 +113,7 @@ fn test_pr_watch_result_fits_output_schema_when_checks_pass() {
 #[tokio::test(start_paused = true)]
 async fn test_watch_until_outcome_fits_output_schema() {
     use crate::error::Result;
+    use crate::heartbeat::tests::quiet;
     use crate::provider::BuildRun;
     use crate::provider::github::{DatedRun, OpenPr, PrState};
     use crate::watch_until::{Forge, Step, run};
@@ -159,7 +160,7 @@ async fn test_watch_until_outcome_fits_output_schema() {
     ]))
     .unwrap();
     let started = "2026-11-19T08:59:00Z".parse().unwrap();
-    let outcome = run(&Merged, &steps, std::time::Duration::from_mins(1), started).await;
+    let outcome = run(&Merged, &steps, std::time::Duration::from_mins(1), started, &quiet()).await;
     assert!(outcome.expired);
 
     let info = SkipperServer::watch_until_tool_info();

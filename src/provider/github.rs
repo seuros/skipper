@@ -176,8 +176,9 @@ impl GitHubProvider {
         fail_fast: bool,
         timeout: Duration,
         interval: Duration,
+        observe: impl FnMut(&CheckCounts),
     ) -> Result<ChecksWatch> {
-        watch_checks(|| self.pr_checks(repo, pr), fail_fast, timeout, interval).await
+        watch_checks(|| self.pr_checks(repo, pr), fail_fast, timeout, interval, observe).await
     }
 
     /// `gh auth status` for logins on any host, Enterprise included.
@@ -279,6 +280,7 @@ pub(crate) async fn watch_checks<F, Fut>(
     fail_fast: bool,
     timeout: Duration,
     interval: Duration,
+    mut observe: impl FnMut(&CheckCounts),
 ) -> Result<ChecksWatch>
 where
     F: FnMut() -> Fut,
@@ -301,6 +303,7 @@ where
                 if settled {
                     return Ok(ChecksWatch { checks, timed_out: false });
                 }
+                observe(&counts);
                 last = Some(checks);
                 None
             }

@@ -1,4 +1,5 @@
 use super::*;
+use crate::heartbeat::tests::{quiet, recording};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 const T0: &str = "2026-11-19T09:00:00Z";
@@ -135,7 +136,7 @@ fn started() -> Timestamp {
 #[tokio::test(start_paused = true)]
 async fn test_chain_follows_a_release_from_pr_to_build() {
     let forge = Release::new();
-    let outcome = run(&forge, &release_chain(), Duration::from_hours(1), started()).await;
+    let outcome = run(&forge, &release_chain(), Duration::from_hours(1), started(), &quiet()).await;
 
     assert!(outcome.completed && !outcome.failed && !outcome.expired, "{outcome:?}");
     let states: Vec<_> = outcome.steps.iter().map(|s| (s.wait_for, s.state)).collect();
@@ -151,7 +152,7 @@ async fn test_chain_follows_a_release_from_pr_to_build() {
 #[tokio::test(start_paused = true)]
 async fn test_chain_expires_naming_the_step_still_waiting() {
     let forge = Release { merges: None, ..Release::new() };
-    let outcome = run(&forge, &release_chain(), Duration::from_mins(10), started()).await;
+    let outcome = run(&forge, &release_chain(), Duration::from_mins(10), started(), &quiet()).await;
 
     assert!(outcome.expired && !outcome.completed && !outcome.failed);
     let states: Vec<_> = outcome.steps.iter().map(|s| s.state).collect();
@@ -165,13 +166,15 @@ async fn test_chain_expires_naming_the_step_still_waiting() {
 #[tokio::test(start_paused = true)]
 async fn test_chain_fails_on_a_pr_closed_unmerged_or_a_failed_run() {
     let closed = Release { merges: None, closes: Some(90), ..Release::new() };
-    let outcome = run(&closed, &release_chain(), Duration::from_hours(1), started()).await;
+    let outcome =
+        run(&closed, &release_chain(), Duration::from_hours(1), started(), &quiet()).await;
     assert!(outcome.failed && !outcome.expired && !outcome.completed);
     let states: Vec<_> = outcome.steps.iter().map(|s| s.state).collect();
     assert_eq!(states, ["done", "failed", "not_reached"]);
 
     let broken = Release { run_status: "failure", ..Release::new() };
-    let outcome = run(&broken, &release_chain(), Duration::from_hours(1), started()).await;
+    let outcome =
+        run(&broken, &release_chain(), Duration::from_hours(1), started(), &quiet()).await;
     assert!(outcome.failed);
     assert_eq!(outcome.steps[2].state, "failed");
     assert_eq!(outcome.steps[2].run.as_ref().unwrap().status, "failure");
@@ -184,7 +187,7 @@ async fn test_first_run_step_skips_runs_finished_before_the_call() {
         { "wait_for": "run_finished", "workflow": "Release" }
     ]))
     .unwrap();
-    let outcome = run(&forge, &unpinned, Duration::from_hours(1), started()).await;
+    let outcome = run(&forge, &unpinned, Duration::from_hours(1), started(), &quiet()).await;
     assert_eq!(outcome.steps[0].run.as_ref().unwrap().id, "2");
 
     let pinned: Vec<Step> = serde_json::from_value(serde_json::json!([
@@ -192,7 +195,7 @@ async fn test_first_run_step_skips_runs_finished_before_the_call() {
     ]))
     .unwrap();
     let forge = Release { run_starts: u64::MAX, ..Release::new() };
-    let outcome = run(&forge, &pinned, Duration::from_hours(1), started()).await;
+    let outcome = run(&forge, &pinned, Duration::from_hours(1), started(), &quiet()).await;
     assert!(outcome.completed);
     assert_eq!(outcome.steps[0].run.as_ref().unwrap().id, "1");
     assert_eq!(outcome.waited_secs, 0);
@@ -206,7 +209,7 @@ async fn test_commit_waits_for_its_own_run_on_a_reused_tag() {
         { "wait_for": "run_finished", "workflow": "release", "commit": "2222222" }
     ]))
     .unwrap();
-    let outcome = run(&forge, &steps, Duration::from_hours(1), started()).await;
+    let outcome = run(&forge, &steps, Duration::from_hours(1), started(), &quiet()).await;
 
     assert!(outcome.completed, "{outcome:?}");
     assert_eq!(outcome.steps[0].run.as_ref().unwrap().id, "2");
@@ -217,7 +220,8 @@ async fn test_commit_waits_for_its_own_run_on_a_reused_tag() {
         { "wait_for": "run_finished", "commit": "3333333" }
     ]))
     .unwrap();
-    let outcome = run(&Release::new(), &after_merge, Duration::from_hours(1), started()).await;
+    let outcome =
+        run(&Release::new(), &after_merge, Duration::from_hours(1), started(), &quiet()).await;
     assert_eq!(outcome.steps[1].run.as_ref().unwrap().id, "3");
 }
 
@@ -242,4 +246,22 @@ fn test_validate_names_the_step_to_fix() {
     ])))
     .unwrap_err();
     assert!(error.contains("7 to 40 hex"), "{error}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn test_heartbeat_follows_the_chain_step_by_step() {
+    let forge = Release::new();
+    let (heartbeat, beats) = recording(Duration::from_hours(1), "the first step");
+
+    let steps = release_chain();
+    let chain = run(&forge, &steps, Duration::from_hours(1), started(), &heartbeat);
+    let outcome = heartbeat.during(chain).await;
+
+    assert!(outcome.completed, "{outcome:?}");
+    let beats = beats.lock().unwrap();
+    let said = |needle: &str| beats.iter().any(|beat| beat.2.contains(needle));
+    assert!(said("step 1/3 pr_opened: no matching PR yet"), "{beats:?}");
+    assert!(said("step 2/3 pr_merged: PR #"), "{beats:?}");
+    assert!(said("step 3/3 run_finished: run "), "{beats:?}");
+    assert!(beats.windows(2).all(|pair| pair[1].0 - pair[0].0 <= 60), "{beats:?}");
 }

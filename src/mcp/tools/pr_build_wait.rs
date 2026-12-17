@@ -1,6 +1,7 @@
 use super::{
     Ctx, Deserialize, JsonSchema, Parameters, SkipperServer, ToolError, cli_error, mcp_tool,
 };
+use crate::heartbeat::Heartbeat;
 use crate::provider::github::{CheckCounts, PrCheck};
 use serde::Serialize;
 use std::time::Duration;
@@ -65,7 +66,7 @@ impl SkipperServer {
     )]
     async fn pr_build_wait(
         &self,
-        _ctx: Ctx<'_>,
+        ctx: Ctx<'_>,
         params: Parameters<PrBuildWaitParams>,
     ) -> Result<PrBuildResult, ToolError> {
         self.require_github()?;
@@ -75,8 +76,18 @@ impl SkipperServer {
         let timeout = Duration::from_secs(params.0.timeout_secs.unwrap_or(1800).clamp(30, 3600));
         let interval = Duration::from_secs(params.0.poll_secs.unwrap_or(10).clamp(5, 60));
 
-        let watch =
-            gh.pr_checks_watch(&repo, pr, fail_fast, timeout, interval).await.map_err(cli_error)?;
+        let target = format!("PR #{pr} checks in {}", repo.full_name());
+        let heartbeat = Heartbeat::new(ctx.progress(), timeout, target.as_str());
+        let observe = |counts: &CheckCounts| {
+            heartbeat.waiting_on(format!(
+                "{target}: {} pending, {} passed, {} failed",
+                counts.pending, counts.pass, counts.fail
+            ));
+        };
+        let watch = heartbeat
+            .during(gh.pr_checks_watch(&repo, pr, fail_fast, timeout, interval, observe))
+            .await
+            .map_err(cli_error)?;
         Ok(PrBuildResult::from_checks(watch.checks, watch.timed_out))
     }
 }

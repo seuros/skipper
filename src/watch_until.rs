@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use tokio::time::Instant;
 
 use crate::error::{CliError, Result};
+use crate::heartbeat::Heartbeat;
 use crate::provider::github::{DatedRun, OpenPr, PrState};
 use crate::provider::{BuildRun, retryable};
 use crate::tracing;
@@ -138,6 +139,23 @@ impl StepOutcome {
     const fn blank(step: &Step, state: &'static str) -> Self {
         Self { wait_for: step.name(), state, pr: None, run: None, at: None }
     }
+
+    /// What this step, number `index` of `of`, is waiting on, for a progress
+    /// message.
+    fn describe(&self, index: usize, of: usize) -> String {
+        let on = match (&self.run, &self.pr) {
+            (Some(run), _) => {
+                let workflow =
+                    run.workflow.as_deref().map_or_else(String::new, |w| format!(" ({w})"));
+                format!("run {}{workflow} {}", run.id, run.status)
+            }
+            (None, Some(pr)) => format!("PR #{} {}", pr.pr, pr.state),
+            (None, None) if self.wait_for == "pr_merged" => "the PR".to_string(),
+            (None, None) if self.wait_for == "run_finished" => "no matching run yet".to_string(),
+            (None, None) => "no matching PR yet".to_string(),
+        };
+        format!("step {}/{of} {}: {on}", index + 1, self.wait_for)
+    }
 }
 
 #[derive(Debug, Serialize, JsonSchema)]
@@ -184,12 +202,13 @@ struct Carried {
 }
 
 /// Wait for `steps` in order, up to `wait` in total. `started` is the wall
-/// clock at the call.
+/// clock at the call. `heartbeat` is told what the chain is waiting on.
 pub async fn run<F: Forge>(
     forge: &F,
     steps: &[Step],
     wait: Duration,
     started: Timestamp,
+    heartbeat: &Heartbeat,
 ) -> Outcome {
     let begun = Instant::now();
     let deadline = begun + wait;
@@ -203,9 +222,10 @@ pub async fn run<F: Forge>(
         waited_secs: 0,
     };
 
-    'steps: for step in steps {
+    'steps: for (index, step) in steps.iter().enumerate() {
         let step_begun = Instant::now();
         let mut waiting = StepOutcome::blank(step, "waiting");
+        heartbeat.waiting_on(waiting.describe(index, steps.len()));
         loop {
             match poll(forge, step, &carried).await {
                 Ok(Progress::Done(done)) => {
@@ -225,6 +245,7 @@ pub async fn run<F: Forge>(
                 Ok(Progress::Waiting(current)) => {
                     carried.run = current.run.as_ref().map(|run| run.id.clone()).or(carried.run);
                     waiting = current;
+                    heartbeat.waiting_on(waiting.describe(index, steps.len()));
                 }
                 Err(e) if matches!(e, CliError::Timeout { .. }) || retryable(&e) => {
                     tracing::debug!(error = %e, "chain poll failed transiently; polling again");
