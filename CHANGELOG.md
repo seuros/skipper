@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.1](https://github.com/seuros/skipper/compare/skipper-v0.12.0...skipper-v0.12.1) (2026-12-17)
+
+
+### Bug Fixes
+
+* a push sends the plan that was approved and nothing else ([532580b](https://github.com/seuros/skipper/commit/532580b591fc36cc5ed591ad0b0e102ec1d2d2b2))
+
 ## [0.12.0](https://github.com/seuros/skipper/compare/skipper-v0.11.8...skipper-v0.12.0) (2026-12-17)
 
 
