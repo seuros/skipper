@@ -2721,9 +2721,9 @@ dependencies = [
 
 [[package]]
 name = "mcp-host"
-version = "0.30.0"
+version = "0.37.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "de31e56427d07367dfec5ad5a2876c2b8ed31a2204a00e568e8c3d2944e17379"
+checksum = "3587c73a02d7d4d58e9624e58b9c0cc209ff27d6fe4e96c59c525f5022bcf88c"
 dependencies = [
  "arc-swap",
  "base64",
@@ -2734,8 +2734,9 @@ dependencies = [
  "deadline-machines",
  "fair-machines",
  "fluent-uri",
+ "hmac",
  "ignore",
- "jiff 0.2.46",
+ "jiff 1.1.1",
  "mcp-host-macros",
  "mcp-wire",
  "parking_lot 0.13.0",
@@ -2744,6 +2745,7 @@ dependencies = [
  "schemars",
  "serde",
  "serde_json",
+ "sha2",
  "shed-machines",
  "state-machines",
  "strum",
@@ -2768,12 +2770,13 @@ dependencies = [
 
 [[package]]
 name = "mcp-wire"
-version = "0.1.0"
+version = "0.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "998ae7830ef6d65c51adc4e627d8789c47c26e968657acf2047801bf6f69a0a1"
+checksum = "41546ac468b8e7ab45f9b537e3dc76157d4f0d5c55c28226161168284c4852c9"
 dependencies = [
+ "base64",
  "fluent-uri",
- "jiff 0.2.46",
+ "jiff 1.1.1",
  "regex",
  "serde",
  "serde_json",
@@ -4305,9 +4308,9 @@ dependencies = [
 
 [[package]]
 name = "shed-machines"
-version = "0.5.0"
+version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "59bffd674aae5e7b76ad59acdef0cc58ed99f2f6049ef6a245ab8b5e52713080"
+checksum = "2676eb152bf6fb1884174edf90c085ca0b09ca54f0915ca462e949dac076702f"
 
 [[package]]
 name = "shlex"

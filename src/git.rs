@@ -36,6 +36,7 @@ pub use show::commit_id;
 pub use show::show;
 pub use status::StatusCounts;
 pub use status::StatusInfo;
+pub use sync::PushPlan;
 pub use sync::SyncOutcome;
 pub use sync::fetch;
 pub use sync::plan_push;

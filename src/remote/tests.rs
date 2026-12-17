@@ -43,6 +43,7 @@ fn test_redact_url_strips_userinfo() {
         "ssh://192.168.3.20:12222/seuros/skipper.git"
     );
     assert_eq!(redact_url("https://host"), "https://host");
+    assert_eq!(redact_url("https://host/o/r.git?access_token=s3cr3t#x"), "https://host/o/r.git");
     // `@` past the authority belongs to the path.
     assert_eq!(redact_url("https://host/@scope/repo"), "https://host/@scope/repo");
     // scp-style and local paths cannot carry a password.

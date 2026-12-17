@@ -163,6 +163,7 @@ pub async fn build_server() -> std::io::Result<(Server, Arc<WatcherManager>)> {
             }),
         )
         .map_err(std::io::Error::other)?;
+    declare_asks(&server);
 
     server
         .register_router(git::router(), Arc::new(crate::git::GitServer))
@@ -196,6 +197,12 @@ pub async fn build_server() -> std::io::Result<(Server, Arc<WatcherManager>)> {
     });
 
     Ok((server, manager))
+}
+
+fn declare_asks(server: &Server) {
+    for tool in tools::ASKS_APPROVAL {
+        server.tool_registry().set_tool_asks(*tool, asking(true, false, false).optional());
+    }
 }
 
 /// Watchers have no request origin. Send through each session's gated logger,

@@ -118,42 +118,44 @@ impl SkipperServer {
     }
 }
 
+pub(crate) const ASKS_APPROVAL: &[&str] = &["git_push", "pr_merge"];
+
 impl SkipperServer {
     /// Ask the connected client to approve the write where elicitation is
     /// available. Headless clients have already selected unattended execution;
     /// requiring an impossible prompt here would make authorized writes fail.
-    pub(super) async fn confirm_write(
+    /// An approval holds only for the `bound` it was `shown`: a checkpoint is
+    /// replayable, and what the arguments resolve to may have moved since.
+    pub(super) fn approval<C: PartialEq, T>(
         &self,
         ctx: &Ctx<'_>,
+        shown: Option<&C>,
+        answers: &Answers,
+        bound: C,
         summary: &str,
-    ) -> Result<(), ToolError> {
-        if !self.writes.confirm {
-            return Ok(());
+    ) -> Result<Option<Step<C, T>>, ToolError> {
+        use mcp_host::protocol::elicitation::ElicitationSchema;
+        use mcp_host::protocol::types::ElicitationAction;
+
+        if !self.writes.confirm || (shown.is_none() && !ctx.supports_elicitation()) {
+            return Ok(None);
         }
-        let Some(requester) = ctx.client_requester() else {
-            return Ok(());
+        let reason = match answers.elicitation("approve") {
+            Some(answer) if answer.action == ElicitationAction::Cancel => "approval canceled",
+            Some(answer)
+                if answer.action != ElicitationAction::Accept
+                    || answer.content.as_ref().is_none_or(|content| content["approve"] != true) =>
+            {
+                "approval declined by the client"
+            }
+            Some(_) if shown == Some(&bound) => return Ok(None),
+            _ => {
+                let schema = ElicitationSchema::confirm_with_field("approve");
+                return Ok(Some(Step::ask(bound, "approve", form(summary, &schema))));
+            }
         };
-        request_write_confirmation(requester, summary).await
+        Err(ToolError::InvalidArguments(format!("{reason}: {summary}")))
     }
-}
-
-pub(super) async fn request_write_confirmation(
-    requester: &ClientRequester,
-    summary: &str,
-) -> Result<(), ToolError> {
-    use mcp_host::server::multiplexer::Confirmation;
-    use std::time::Duration;
-
-    let reason = match requester
-        .request_confirmation(summary.to_string(), Some(Duration::from_secs(300)))
-        .await
-        .map_err(|error| ToolError::Execution(format!("confirmation failed: {error}")))?
-    {
-        Confirmation::Approved | Confirmation::Unavailable => return Ok(()),
-        Confirmation::Declined => "approval declined by the client",
-        Confirmation::Cancelled => "approval canceled",
-    };
-    Err(ToolError::InvalidArguments(format!("{reason}: {summary}")))
 }
 
 #[cfg(any(feature = "github", feature = "gitlab", feature = "tea"))]

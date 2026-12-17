@@ -1,5 +1,6 @@
 use super::{
-    Ctx, Deserialize, JsonSchema, Parameters, SkipperServer, ToolError, cli_error, mcp_tool,
+    Ctx, Deserialize, JsonSchema, Parameters, SkipperServer, Step, ToolError, cli_error, drive,
+    mcp_tool,
 };
 use crate::provider::github::PrOverview;
 use serde::Serialize;
@@ -39,34 +40,40 @@ impl SkipperServer {
         ctx: Ctx<'_>,
         params: Parameters<PrMergeParams>,
     ) -> Result<PrMergeResult, ToolError> {
-        let (gh, repo, number) = self.locate_pr(params.0.repo.as_deref(), params.0.pr).await?;
-        let pr = gh.pr_overview(&repo, number).await.map_err(cli_error)?;
-        let method = merge_method(&pr, params.0.method.as_deref())?;
+        let (ctx, params) = (&ctx, &params.0);
+        drive(ctx, |shown: Option<(String, String)>, answers| async move {
+            let (gh, repo, number) = self.locate_pr(params.repo.as_deref(), params.pr).await?;
+            let pr = gh.pr_overview(&repo, number).await.map_err(cli_error)?;
+            let method = merge_method(&pr, params.method.as_deref())?;
 
-        if params.0.require_checks.unwrap_or(true) {
-            let counts = &pr.checks.counts;
-            if counts.fail > 0 || counts.cancelled > 0 || counts.pending > 0 {
-                return Err(ToolError::InvalidArguments(format!(
-                    "#{number} checks are {}: {} failed, {} cancelled, {} pending; wait, fix, \
-                     or pass require_checks=false",
-                    pr.checks.conclusion, counts.fail, counts.cancelled, counts.pending
-                )));
+            if params.require_checks.unwrap_or(true) {
+                let counts = &pr.checks.counts;
+                if counts.fail > 0 || counts.cancelled > 0 || counts.pending > 0 {
+                    return Err(ToolError::InvalidArguments(format!(
+                        "#{number} checks are {}: {} failed, {} cancelled, {} pending; wait, \
+                         fix, or pass require_checks=false",
+                        pr.checks.conclusion, counts.fail, counts.cancelled, counts.pending
+                    )));
+                }
             }
-        }
 
-        self.confirm_write(
-            &ctx,
-            &format!(
-                "{method} #{number} \"{}\" ({} → {}) in {}",
+            let summary = format!(
+                "{method} #{number} \"{}\" ({} at {:.7} → {}) in {}/{}",
                 pr.title,
                 pr.head,
+                pr.head_sha,
                 pr.base,
+                repo.host,
                 repo.full_name()
-            ),
-        )
-        .await?;
-        let sha = gh.merge_pr(&repo, number, method, &pr.head_sha).await.map_err(cli_error)?;
-        Ok(PrMergeResult { pr: number, method, sha })
+            );
+            let bound = (summary.clone(), pr.head_sha.clone());
+            if let Some(ask) = self.approval(ctx, shown.as_ref(), &answers, bound, &summary)? {
+                return Ok(ask);
+            }
+            let sha = gh.merge_pr(&repo, number, method, &pr.head_sha).await.map_err(cli_error)?;
+            Ok(Step::Done(PrMergeResult { pr: number, method, sha }))
+        })
+        .await
     }
 }
 

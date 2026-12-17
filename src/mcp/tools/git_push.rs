@@ -1,5 +1,7 @@
-use super::{Ctx, Deserialize, JsonSchema, Parameters, SkipperServer, ToolError, mcp_tool};
-use crate::git::SyncOutcome;
+use super::{
+    Ctx, Deserialize, JsonSchema, Parameters, SkipperServer, Step, ToolError, drive, mcp_tool,
+};
+use crate::git::{PushPlan, SyncOutcome};
 use serde::Serialize;
 
 #[derive(Deserialize, JsonSchema)]
@@ -39,10 +41,19 @@ impl SkipperServer {
     ) -> Result<GitPushResult, ToolError> {
         use crate::environment::Environment as _;
 
-        let cwd = self.env.cwd();
-        let plan = crate::git::plan_push(cwd, &params.0.remotes, &params.0.refs, &params.0.tags)?;
-        self.confirm_write(&ctx, &plan.summary()).await?;
-        let pushed = crate::git::push(cwd, &plan).await?;
-        Ok(GitPushResult { pushed })
+        let (cwd, ctx, params) = (self.env.cwd(), &ctx, &params.0);
+        drive(ctx, |shown: Option<PushPlan>, answers| async move {
+            let plan =
+                crate::git::plan_push(cwd, &params.remotes, &params.refs, &params.tags).await?;
+            let summary = plan.summary();
+            if let Some(ask) =
+                self.approval(ctx, shown.as_ref(), &answers, plan.clone(), &summary)?
+            {
+                return Ok(ask);
+            }
+            let pushed = crate::git::push(cwd, &plan).await?;
+            Ok(Step::Done(GitPushResult { pushed }))
+        })
+        .await
     }
 }

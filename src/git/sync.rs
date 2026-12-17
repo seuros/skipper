@@ -9,7 +9,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use schemars::JsonSchema;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::git::{CurrentRemote, GitError};
 
@@ -48,21 +48,40 @@ pub async fn pull(cwd: &Path) -> Result<SyncOutcome, GitError> {
 }
 
 /// What a push will send where, settled before anyone is asked to approve it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PushPlan {
     pub remotes: Vec<String>,
+    /// Each remote's push URLs without credentials, in the order of `remotes`.
+    pub urls: Vec<Vec<String>>,
     pub refspecs: Vec<String>,
+    /// The object each refspec names, unpeeled, in the same order.
+    pub objects: Vec<String>,
 }
 
 impl PushPlan {
     pub fn summary(&self) -> String {
-        format!("push {} to {}", self.refspecs.join(", "), self.remotes.join(", "))
+        let urls: Vec<_> = self.urls.iter().map(|urls| urls.join(" ")).collect();
+        format!(
+            "push {} to {}",
+            listed(&self.refspecs, &self.objects, 7),
+            listed(&self.remotes, &urls, usize::MAX)
+        )
     }
+}
+
+fn listed<'a>(names: &'a [String], details: &'a [String], keep: usize) -> impl fmt::Display + 'a {
+    fmt::from_fn(move |f| {
+        for (i, (name, detail)) in names.iter().zip(details).enumerate() {
+            let separator = if i > 0 { ", " } else { "" };
+            write!(f, "{separator}{name} ({})", detail.get(..keep).unwrap_or(detail))?;
+        }
+        Ok(())
+    })
 }
 
 /// `refs` (default: the checked-out branch) and `tags` to each remote in
 /// `targets` (default: the current remote; `all`: every remote).
-pub fn plan_push(
+pub async fn plan_push(
     cwd: &Path,
     targets: &[String],
     refs: &[String],
@@ -93,7 +112,28 @@ pub fn plan_push(
         }
     };
 
-    Ok(PushPlan { remotes, refspecs })
+    let objects = {
+        let repo = crate::git::open_repo(cwd)?;
+        refspecs
+            .iter()
+            .map(|refspec| crate::git::rev_parse(&repo, refspec).map(|id| id.to_string()))
+            .collect::<Result<Vec<_>, _>>()?
+    };
+
+    let failed = |e: &dyn fmt::Display| GitError::Operation(e.to_string());
+    let mut urls = Vec::new();
+    for remote in &remotes {
+        let args = ["remote", "get-url", "--push", "--all", "--", remote];
+        let output = crate::executor::execute_in("git", &args, cwd, &[], TIMEOUT)
+            .await
+            .map_err(|e| failed(&e))?;
+        if !output.success() {
+            return Err(failed(&output.stderr.trim()));
+        }
+        urls.push(output.stdout.lines().map(crate::remote::redact_url).collect());
+    }
+
+    Ok(PushPlan { remotes, urls, refspecs, objects })
 }
 
 /// Push as planned, one remote after the other; a failed remote does not stop
