@@ -56,7 +56,8 @@ pub fn host_of(url: &str) -> Option<String> {
 /// Strip userinfo, query and fragment from scheme URLs, where tokens get
 /// embedded (`https://user:token@host/...`, `...?access_token=...`). scp-style
 /// `user@host:path` cannot carry a password, and local paths have no
-/// authority; both come back unchanged.
+/// authority; both come back unchanged. Only HTTP has a query or fragment:
+/// in any other path `?` and `#` are part of the name and stay.
 pub fn redact_url(url: &str) -> String {
     let Some((scheme, rest)) = url.split_once("://") else {
         return url.to_string();
@@ -64,7 +65,10 @@ pub fn redact_url(url: &str) -> String {
     let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
     let (authority, tail) = rest.split_at(end);
     let host = authority.rsplit_once('@').map_or(authority, |(_, host)| host);
-    let path = tail.split(['?', '#']).next().unwrap_or_default();
+    let path = match scheme {
+        "http" | "https" => tail.split(['?', '#']).next().unwrap_or_default(),
+        _ => tail,
+    };
     format!("{scheme}://{host}{path}")
 }
 

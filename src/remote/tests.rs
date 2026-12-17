@@ -49,6 +49,8 @@ fn test_redact_url_strips_userinfo() {
     // scp-style and local paths cannot carry a password.
     assert_eq!(redact_url("git@github.com:o/r.git"), "git@github.com:o/r.git");
     assert_eq!(redact_url("/srv/git/r.git"), "/srv/git/r.git");
+    assert_eq!(redact_url("file:///srv/git/r#1?.git"), "file:///srv/git/r#1?.git");
+    assert_eq!(redact_url("ssh://git@host/srv/r#staging"), "ssh://host/srv/r#staging");
 }
 
 #[test]

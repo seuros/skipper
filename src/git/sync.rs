@@ -53,18 +53,22 @@ pub struct PushPlan {
     pub remotes: Vec<String>,
     /// Each remote's push URLs without credentials, in the order of `remotes`.
     pub urls: Vec<Vec<String>>,
-    pub refspecs: Vec<String>,
-    /// The object each refspec names, unpeeled, in the same order.
+    /// The full name of the remote ref each object goes to.
+    pub destinations: Vec<String>,
+    /// The object each requested ref names, unpeeled, in the same order.
     pub objects: Vec<String>,
+    /// Refuse the push while a submodule commit it needs is not on its remote.
+    pub checks_submodules: bool,
 }
 
 impl PushPlan {
     pub fn summary(&self) -> String {
         let urls: Vec<_> = self.urls.iter().map(|urls| urls.join(" ")).collect();
         format!(
-            "push {} to {}",
-            listed(&self.refspecs, &self.objects, 7),
-            listed(&self.remotes, &urls, usize::MAX)
+            "push {} to {}{}",
+            listed(&self.destinations, &self.objects, 7),
+            listed(&self.remotes, &urls, usize::MAX),
+            if self.checks_submodules { ", checking submodules" } else { "" }
         )
     }
 }
@@ -91,7 +95,7 @@ pub async fn plan_push(
     if refspecs.is_empty() && tags.is_empty() {
         let branch = crate::git::current_branch(cwd)?
             .ok_or_else(|| GitError::InvalidInput("detached HEAD; pass refs".into()))?;
-        refspecs.push(branch);
+        refspecs.push(format!("refs/heads/{branch}"));
     }
     for tag in tags {
         refspecs.push(format!("refs/tags/{}", checked_ref(tag)?));
@@ -112,37 +116,159 @@ pub async fn plan_push(
         }
     };
 
-    let objects = {
+    let ((destinations, objects), checks_submodules) = {
         let repo = crate::git::open_repo(cwd)?;
-        refspecs
-            .iter()
-            .map(|refspec| crate::git::rev_parse(&repo, refspec).map(|id| id.to_string()))
-            .collect::<Result<Vec<_>, _>>()?
+        let settled: Result<Vec<_>, _> = refspecs.iter().map(|name| settle(&repo, name)).collect();
+        (settled?.into_iter().unzip(), checks_submodules(&repo)?)
+    };
+    let urls = push_urls(cwd, &remotes).await?;
+
+    Ok(PushPlan { remotes, urls, destinations, objects, checks_submodules })
+}
+
+/// Whether git is configured to push submodule commits along. The plan does
+/// not hold them, so such a push only checks that they are already there.
+fn checks_submodules(repo: &gix::Repository) -> Result<bool, GitError> {
+    let config = repo.config_snapshot();
+    match config.string("push.recurseSubmodules") {
+        Some(mode) if mode == "only" => Err(GitError::InvalidInput(
+            "push.recurseSubmodules=only pushes submodules and not this repository; \
+             skipper pushes this repository only"
+                .into(),
+        )),
+        // Git lets the later of the two keys win; either one is reason enough to check.
+        mode => Ok(mode.is_some_and(|mode| mode == "on-demand" || mode == "check")
+            || config.boolean("submodule.recurse").unwrap_or(false)),
+    }
+}
+
+/// Git's `ref_rev_parse_rules`: where a short name is looked for.
+const REF_RULES: [(&str, &str); 6] = [
+    ("", ""),
+    ("refs/", ""),
+    ("refs/tags/", ""),
+    ("refs/heads/", ""),
+    ("refs/remotes/", ""),
+    ("refs/remotes/", "/HEAD"),
+];
+
+/// The remote ref `git push <remote> <name>` updates and the object it sends
+/// there, minus `remote.<name>.push`: a name matching one local ref goes to
+/// the ref of that name (to the branch's upstream under
+/// `push.default=upstream`), `HEAD` to the checked-out branch.
+fn settle(repo: &gix::Repository, name: &str) -> Result<(String, String), GitError> {
+    let failed = |e: &dyn fmt::Display| GitError::Operation(e.to_string());
+    let find = |full: &str| match repo.try_find_reference(full) {
+        Ok(found) => Ok(found.filter(|found| found.name().as_bstr() == full)),
+        Err(e) => Err(failed(&e)),
     };
 
-    let failed = |e: &dyn fmt::Display| GitError::Operation(e.to_string());
-    let mut urls = Vec::new();
-    for remote in &remotes {
-        let args = ["remote", "get-url", "--push", "--all", "--", remote];
-        let output = crate::executor::execute_in("git", &args, cwd, &[], TIMEOUT)
-            .await
-            .map_err(|e| failed(&e))?;
-        if !output.success() {
-            return Err(failed(&output.stderr.trim()));
+    let (mut exact, mut loose) = (Vec::new(), Vec::new());
+    for (rule, (prefix, suffix)) in REF_RULES.iter().enumerate() {
+        let full = format!("{prefix}{name}{suffix}");
+        if !full.starts_with("refs/") {
+            continue;
         }
-        urls.push(output.stdout.lines().map(crate::remote::redact_url).collect());
+        if let Some(found) = find(&full)? {
+            let named =
+                rule < 2 || ["refs/heads/", "refs/tags/"].iter().any(|at| full.starts_with(at));
+            if named { exact.push(found) } else { loose.push(found) }
+        }
     }
+    let matched = match (exact.len(), loose.len()) {
+        (1, _) => exact.pop(),
+        (0, 1) => loose.pop(),
+        (0, 0) => None,
+        _ => return Err(GitError::InvalidInput(format!("{name:?} names more than one ref"))),
+    };
+    let (source, upstream) = match matched {
+        Some(source) => (source, true),
+        None if name == "HEAD" || name == "@" => {
+            let branch = repo.head_name().map_err(|e| failed(&e))?;
+            let branch =
+                branch.ok_or_else(|| GitError::InvalidInput("detached HEAD; pass refs".into()))?;
+            let source = find(&branch.as_bstr().to_string())?;
+            (source.ok_or_else(|| GitError::RefNotFound(name.to_owned()))?, false)
+        }
+        None => return Err(GitError::RefNotFound(format!("{name}: no such branch or tag"))),
+    };
+    let object = source.try_id().ok_or_else(|| {
+        GitError::InvalidInput(format!("{name:?} is a symbolic ref; name the ref it points at"))
+    })?;
 
-    Ok(PushPlan { remotes, urls, refspecs, objects })
+    let mut destination = source.name().as_bstr().to_string();
+    if upstream && let Some(branch) = destination.strip_prefix("refs/heads/") {
+        let config = repo.config_snapshot();
+        let tracks = config
+            .string("push.default")
+            .is_some_and(|default| default == "upstream" || default == "tracking");
+        let merges = config.plumbing().strings(format!("branch.{branch}.merge").as_str());
+        if let Some([merge]) = merges.as_deref()
+            && tracks
+            && config.string(format!("branch.{branch}.remote").as_str()).is_some()
+        {
+            destination = merge.to_string();
+        }
+    }
+    Ok((destination, object.to_string()))
+}
+
+/// Each remote's push URLs as git will use them, rewritten by `insteadOf`,
+/// without credentials. `get-url` separates them by line feed only, so a
+/// configured URL holding one is refused rather than read as two; a rewrite
+/// cannot add one, since git allows none in the `url.<base>` it puts in.
+async fn push_urls(cwd: &Path, remotes: &[String]) -> Result<Vec<Vec<String>>, GitError> {
+    let failed = |e: &dyn fmt::Display| GitError::Operation(e.to_string());
+    let git = async |args: &[&str]| {
+        let output = crate::executor::execute_in("git", args, cwd, &[], TIMEOUT).await;
+        match output.map_err(|e| failed(&e))? {
+            output if output.success() => Ok(output.stdout),
+            output => Err(failed(&output.stderr.trim())),
+        }
+    };
+
+    let config = git(&["config", "--null", "--list"]).await?;
+    let configured = |key: &str| -> Vec<&str> {
+        let values = config.split('\0').filter_map(|entry| entry.split_once('\n'));
+        values.filter(|(name, _)| *name == key).map(|(_, value)| value).collect()
+    };
+    let mut urls = Vec::new();
+    for remote in remotes {
+        let mut raw = configured(&format!("remote.{remote}.pushurl"));
+        raw.extend(configured(&format!("remote.{remote}.url")));
+        if raw.iter().any(|url| url.contains(['\n', char::REPLACEMENT_CHARACTER])) {
+            return Err(GitError::InvalidInput(format!(
+                "remote {remote:?} has a URL holding a line break or bytes that are not UTF-8, \
+                 which cannot be shown apart"
+            )));
+        }
+        let used = git(&["remote", "get-url", "--push", "--all", "--", remote]).await?;
+        let used = used.strip_suffix('\n').unwrap_or(&used);
+        urls.push(used.split('\n').map(crate::remote::redact_url).collect());
+    }
+    Ok(urls)
 }
 
 /// Push as planned, one remote after the other; a failed remote does not stop
-/// the rest.
+/// the rest. Objects go by id to full ref names, so every remote gets what
+/// the plan holds whatever the refs, `remote.<name>.push`, `push.followTags`
+/// or `push.recurseSubmodules` say by then.
 pub async fn push(cwd: &Path, plan: &PushPlan) -> Result<Vec<SyncOutcome>, GitError> {
+    let refspecs: Vec<_> = plan
+        .objects
+        .iter()
+        .zip(&plan.destinations)
+        .map(|(object, destination)| format!("{object}:{destination}"))
+        .collect();
+    let submodules = if plan.checks_submodules {
+        "--recurse-submodules=check"
+    } else {
+        "--recurse-submodules=no"
+    };
     let mut outcomes = Vec::new();
     for remote in &plan.remotes {
-        let mut args = vec!["push", "--", remote.as_str()];
-        args.extend(plan.refspecs.iter().map(String::as_str));
+        let mut args = vec!["push", "--no-follow-tags", submodules, "--", remote.as_str()];
+        args.extend(refspecs.iter().map(String::as_str));
         outcomes.push(run(cwd, remote, &args).await?);
     }
     Ok(outcomes)
