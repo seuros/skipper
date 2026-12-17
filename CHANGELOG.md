@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.12.0](https://github.com/seuros/skipper/compare/skipper-v0.11.8...skipper-v0.12.0) (2026-12-17)
+
+
+### Features
+
+* ask stateless clients before a push or merge ([8653eed](https://github.com/seuros/skipper/commit/8653eedce1f6cfc36b2542b1861c59f6052f6138))
+* report progress while a watch tool waits ([a95baa2](https://github.com/seuros/skipper/commit/a95baa239222458720657b674d408a8c1cc25ca7))
+
 ## [0.11.8](https://github.com/seuros/skipper/compare/skipper-v0.11.7...skipper-v0.11.8) (2026-12-13)
 
 

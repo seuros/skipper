@@ -4376,7 +4376,7 @@ checksum = "54b968a05db2b6e4775083dace666558c5ebb5fce602385006c48dfe8d68454e"
 
 [[package]]
 name = "skipper"
-version = "0.11.8"
+version = "0.12.0"
 dependencies = [
  "chrono-machines",
  "deadline-machines",
