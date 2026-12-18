@@ -83,7 +83,7 @@ impl GitHubProvider {
         repo: &ForgeRepo,
         sha: &str,
         endpoint: &str,
-        entries: impl Fn(P) -> Vec<T>,
+        entries: fn(P) -> Vec<T>,
     ) -> Result<Vec<PrCheck>> {
         let base = repo_path(repo);
         let mut checks = Vec::new();

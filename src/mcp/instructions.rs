@@ -9,7 +9,7 @@ pub const BASE: &str = "Git and forge ops for this workspace: local git, repo me
 
 /// Instructions for the initializing client; `None` keeps [`BASE`].
 pub fn for_client(ctx: &InstructionsContext<'_>) -> Option<String> {
-    if model_sees_resources(ctx.client) {
+    if ctx.client.is_none_or(model_sees_resources) {
         return None;
     }
 

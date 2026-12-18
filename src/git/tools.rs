@@ -259,14 +259,14 @@ fn target_repo(cwd: &Path, submodule: Option<&str>) -> Result<PathBuf, GitToolEr
     let repo = crate::git::open_repo(cwd)?;
     let index = repo.index().map_err(|e| GitToolError::Failed(e.to_string()))?;
     let path = Path::new(name);
-    if !path.components().all(|c| matches!(c, std::path::Component::Normal(_)))
-        || !index
+    let tracked = path.components().all(|c| matches!(c, std::path::Component::Normal(_)))
+        && index
             .entry_by_path_and_stage(
                 name.as_bytes().as_bstr(),
                 gix::index::entry::Stage::Unconflicted,
             )
-            .is_some_and(|e| e.mode == gix::index::entry::Mode::COMMIT)
-    {
+            .is_some_and(|e| e.mode == gix::index::entry::Mode::COMMIT);
+    if !tracked {
         return Err(invalid());
     }
     let canonical = |p: &Path| p.canonicalize().map_err(|_| invalid());
