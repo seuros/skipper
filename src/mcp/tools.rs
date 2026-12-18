@@ -118,8 +118,6 @@ impl SkipperServer {
     }
 }
 
-pub(crate) const ASKS_APPROVAL: &[&str] = &["git_push", "pr_merge"];
-
 impl SkipperServer {
     /// Ask the connected client to approve the write where elicitation is
     /// available. Headless clients have already selected unattended execution;
@@ -187,10 +185,12 @@ fn tool_router() -> McpToolRouter<SkipperServer> {
             SkipperServer::git_pull_handler,
             Some(SkipperServer::git_pull_visibility),
         )
-        .with_tool(
+        .with_tool_at(
             SkipperServer::git_push_tool_info(),
             SkipperServer::git_push_handler,
             Some(SkipperServer::git_push_visibility),
+            "git_push",
+            Some(SkipperServer::git_push_tool_asks()),
         );
 
     #[cfg(feature = "github")]
@@ -216,10 +216,12 @@ fn tool_router() -> McpToolRouter<SkipperServer> {
                 SkipperServer::watch_until_handler,
                 Some(SkipperServer::watch_until_visibility),
             )
-            .with_tool(
+            .with_tool_at(
                 SkipperServer::pr_merge_tool_info(),
                 SkipperServer::pr_merge_handler,
                 Some(SkipperServer::pr_merge_visibility),
+                "pr_merge",
+                Some(SkipperServer::pr_merge_tool_asks()),
             );
     }
 

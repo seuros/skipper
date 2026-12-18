@@ -189,7 +189,6 @@ impl PushFixture {
                 }),
             )
             .unwrap();
-        declare_asks(&server);
         Self { _temp: temp, bare, work, server }
     }
 

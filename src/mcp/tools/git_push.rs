@@ -32,7 +32,8 @@ impl SkipperServer {
         destructive = false,
         idempotent = true,
         open_world = true,
-        visible = "ctx.environment.map(|e| e.has_git_repo() && e.has_custom(\"writes\")).unwrap_or(false)"
+        visible = "ctx.environment.map(|e| e.has_git_repo() && e.has_custom(\"writes\")).unwrap_or(false)",
+        asks(form, optional)
     )]
     async fn git_push(
         &self,
