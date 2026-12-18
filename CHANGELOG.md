@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.2](https://github.com/seuros/skipper/compare/skipper-v0.12.1...skipper-v0.12.2) (2026-12-18)
+
+
+### Bug Fixes
+
+* **deps:** move to mcp-host 0.40 ([53d15aa](https://github.com/seuros/skipper/commit/53d15aa82b8302f5f6cc76d20621dc9fc3f74500))
+
 ## [0.12.1](https://github.com/seuros/skipper/compare/skipper-v0.12.0...skipper-v0.12.1) (2026-12-17)
 
 
