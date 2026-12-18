@@ -83,3 +83,22 @@ impl CliError {
 }
 
 pub type Result<T> = std::result::Result<T, CliError>;
+
+impl From<skipper_forge::Error> for CliError {
+    fn from(e: skipper_forge::Error) -> Self {
+        use skipper_forge::Error;
+        match e {
+            Error::AuthRequired => Self::auth_required("gh"),
+            Error::GhNotInstalled => Self::not_installed("gh"),
+            Error::GhTimeout(duration) => Self::timeout("gh", duration),
+            Error::GhIo(source) => Self::io("gh", source),
+            Error::BadToken(reason) => Self::parse_error("gh", "auth token", reason),
+            Error::Transport { api, reason } => Self::io(api, std::io::Error::other(reason)),
+            Error::Status { api, status, message } => {
+                Self::execution_failed(api, i32::from(status), message)
+            }
+            Error::Json { api, source } => Self::json(api, source),
+            Error::Shape { api, reason } => Self::parse_error(api, "", reason),
+        }
+    }
+}

@@ -377,7 +377,7 @@ async fn get(
     match response.status {
         200 => Ok(Some(response)),
         304 => Ok(None),
-        _ => Err(response.error(format_args!("GET {url}"))),
+        _ => Err(response.error(format_args!("GET {url}")).into()),
     }
 }
 

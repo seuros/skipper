@@ -102,7 +102,7 @@ impl Provider for GitHubProvider {
             match client::get("github.com", "https://api.github.com/user", None).await {
                 Ok(response) if response.status == 200 => Ok(true),
                 Ok(response) if matches!(response.status, 401 | 403) => Ok(false),
-                Ok(response) => Err(response.error("auth check")),
+                Ok(response) => Err(response.error("auth check").into()),
                 // No github.com login; gh may still hold an Enterprise one.
                 Err(CliError::AuthRequired { .. }) => self.any_login().await,
                 Err(e) => Err(e),
@@ -193,7 +193,7 @@ impl GitHubProvider {
 
     /// GET `url` ([`rest_url`], built once by the caller) as `T`, retried.
     async fn api_json_at<T: DeserializeOwned>(&self, host: &str, url: &str) -> Result<T> {
-        retrying(|| client::get(host, url, None)).await?.ok_json(url)
+        Ok(retrying(|| client::get(host, url, None)).await?.ok_json(url)?)
     }
 
     async fn graphql<T: DeserializeOwned, V: Serialize + Sync + ?Sized>(

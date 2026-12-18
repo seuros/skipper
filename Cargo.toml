@@ -17,6 +17,7 @@ name = "skipper"
 path = "src/main.rs"
 
 [workspace]
+members = ["crates/skipper-forge"]
 
 [dependencies]
 tokio = { version = "1", features = ["process", "macros", "rt-multi-thread", "time", "sync", "signal"] }
@@ -29,6 +30,7 @@ mcp-host = { version = "=0.40.0", features = ["macros"] }
 schemars = "1.2.3"
 jiff = { version = "0.2", features = ["serde"] }
 urlencoding = "2"
+skipper-forge = { path = "crates/skipper-forge", version = "0.1.0" }
 rama = { version = "0.5", default-features = false, features = ["std", "http", "tcp", "rustls", "ring", "tls", "http-backend", "dns"] }
 serde_yaml_ng = "0.10"
 similar = "3.2.1"

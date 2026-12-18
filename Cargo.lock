@@ -4392,6 +4392,7 @@ dependencies = [
  "serde_json",
  "serde_yaml_ng",
  "similar",
+ "skipper-forge",
  "tempfile",
  "thiserror",
  "throttle-machines",
@@ -4400,6 +4401,17 @@ dependencies = [
  "toml",
  "url",
  "urlencoding",
+]
+
+[[package]]
+name = "skipper-forge"
+version = "0.1.0"
+dependencies = [
+ "rama",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tokio",
 ]
 
 [[package]]

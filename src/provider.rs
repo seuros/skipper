@@ -135,14 +135,11 @@ pub(crate) fn http_error(api: &str, e: impl std::fmt::Display) -> CliError {
     CliError::io(api, std::io::Error::other(e.to_string()))
 }
 
-/// The one HTTP client of the process: its connection pool and TLS config
-/// are built once, so forge calls reuse connections instead of handshaking
-/// per request.
+/// The one HTTP client of the process, shared with `skipper-forge`: GitHub
+/// and Gitea calls reuse one connection pool.
 #[cfg(any(feature = "github", feature = "tea"))]
 pub(crate) fn http_client() -> &'static rama::http::client::DefaultHttpWebClient {
-    static CLIENT: std::sync::LazyLock<rama::http::client::DefaultHttpWebClient> =
-        std::sync::LazyLock::new(Default::default);
-    &CLIENT
+    skipper_forge::http_client()
 }
 
 /// `skip_serializing_if` for counters.
