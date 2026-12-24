@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.0](https://github.com/seuros/skipper/compare/skipper-v0.13.0...skipper-v0.14.0) (2026-12-24)
+
+
+### Features
+
+* ask before a forced worktree removal discards work ([597521e](https://github.com/seuros/skipper/commit/597521e5386c35921279d30aa2f406f373d42b45))
+
 ## [0.13.0](https://github.com/seuros/skipper/compare/skipper-v0.12.3...skipper-v0.13.0) (2026-12-24)
 
 
