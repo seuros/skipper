@@ -189,6 +189,7 @@ Skipper speaks MCP over stdio. Add it to your client config:
 | `git_add` | git | Stage explicit paths |
 | `git_commit` | git | Commit staged changes, with trailers or amend |
 | `git_branch` | git | Create or delete a local branch |
+| `git_worktree` | git | Add or remove a worktree; removal keeps the branch |
 
 ## Resources
 
@@ -198,6 +199,7 @@ scoped by the workspace's remotes rather than your account.
 | URI | Provider | Contents |
 |-----|----------|----------|
 | `skipper://workspace` | any | The current workspace: working directory, repo root, branch, HEAD, dirty state, remotes (credentials stripped) and the forge each maps to, the current remote marked |
+| `skipper://worktrees` | git | Worktrees, main first: path, head, branch, which is current, lock and stale reasons |
 | `skipper://repo` | Gitea/Forgejo | The repository this workspace's remote points at, trying the current remote, then `origin`, when several match |
 | `skipper://issues/{state}` | GitHub, Gitea/Forgejo | The current remote's last 30 issues in `open`, `closed` or `all` state, latest update first: number, title, state, author, labels, comment count, created and updated times |
 | `skipper://issue/{number}` | GitHub, Gitea/Forgejo | One issue of the current remote: title, state, author, creation time, labels, assignees, the full body and every comment, cleaned like PR comments |

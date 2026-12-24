@@ -23,6 +23,11 @@ pub fn router() -> McpRouter<GitServer> {
         )
         .with_tool(GitServer::git_blame_tool_info(), GitServer::git_blame_handler, Some(in_repo))
         .with_tool(GitServer::git_branch_tool_info(), GitServer::git_branch_handler, Some(in_repo))
+        .with_tool(
+            GitServer::git_worktree_tool_info(),
+            GitServer::git_worktree_handler,
+            Some(in_repo),
+        )
         .with_tool(GitServer::git_add_tool_info(), GitServer::git_add_handler, Some(dirty_tree))
         .with_tool(
             GitServer::git_commit_tool_info(),

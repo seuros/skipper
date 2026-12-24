@@ -12,6 +12,7 @@ fn test_router_exposes_the_chosen_git_tools() {
         "git_show_file",
         "git_blame",
         "git_branch",
+        "git_worktree",
         "git_add",
         "git_commit",
     ] {
@@ -23,5 +24,5 @@ fn test_router_exposes_the_chosen_git_tools() {
     // URLs that visibility already encodes.
     assert!(!names.contains(&"git_repo".to_string()));
     assert!(!names.contains(&"git_remotes".to_string()));
-    assert_eq!(names.len(), 9);
+    assert_eq!(names.len(), 10);
 }

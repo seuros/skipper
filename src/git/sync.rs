@@ -366,11 +366,19 @@ async fn run(cwd: &Path, remote: &str, args: &[&str]) -> Result<SyncOutcome, Git
     }
 }
 
-async fn run_once(cwd: &Path, remote: &str, args: &[&str]) -> Result<SyncOutcome, GitError> {
-    let envs = [("GIT_TERMINAL_PROMPT", "0")];
-    let output = crate::executor::execute_in("git", args, cwd, &envs, TIMEOUT)
+/// `git args` in `cwd`, failing on missing credentials instead of prompting.
+pub(super) async fn git(
+    cwd: &Path,
+    args: &[&str],
+    timeout: Duration,
+) -> Result<crate::executor::Output, GitError> {
+    crate::executor::execute_in("git", args, cwd, &[("GIT_TERMINAL_PROMPT", "0")], timeout)
         .await
-        .map_err(|e| GitError::Operation(e.to_string()))?;
+        .map_err(|e| GitError::Operation(e.to_string()))
+}
+
+async fn run_once(cwd: &Path, remote: &str, args: &[&str]) -> Result<SyncOutcome, GitError> {
+    let output = git(cwd, args, TIMEOUT).await?;
     let (stdout, stderr) = (output.stdout.trim(), output.stderr.trim());
     let text = match (stdout.is_empty(), stderr.is_empty()) {
         (_, true) => stdout.to_owned(),

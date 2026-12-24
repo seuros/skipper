@@ -22,6 +22,22 @@ impl SkipperServer {
         json_resource("skipper://workspace", &snapshot)
     }
 
+    #[mcp_resource(
+        uri = "skipper://worktrees",
+        name = "worktrees",
+        description = "Git worktrees, main first: path, head, branch, current, locked, prunable",
+        mime_type = "application/json",
+        visible = "ctx.environment.map(|e| e.has_git_repo()).unwrap_or(false)"
+    )]
+    pub(crate) async fn worktrees(&self, _ctx: Ctx<'_>) -> ResourceResult {
+        use crate::environment::Environment as _;
+
+        let worktrees = crate::git::worktrees(self.env.cwd())
+            .await
+            .map_err(|e| ResourceError::Read(e.to_string()))?;
+        json_resource("skipper://worktrees", &serde_json::json!({ "worktrees": worktrees }))
+    }
+
     #[cfg(feature = "github")]
     #[mcp_resource(
         uri = "skipper://watch",

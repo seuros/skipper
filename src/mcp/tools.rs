@@ -263,11 +263,17 @@ fn tool_router() -> McpToolRouter<SkipperServer> {
 
 fn resource_router() -> McpResourceRouter<SkipperServer> {
     #[allow(unused_mut)]
-    let mut resources = McpResourceRouter::new().with_resource(
-        SkipperServer::workspace_resource_info(),
-        SkipperServer::workspace_handler,
-        None,
-    );
+    let mut resources = McpResourceRouter::new()
+        .with_resource(
+            SkipperServer::workspace_resource_info(),
+            SkipperServer::workspace_handler,
+            None,
+        )
+        .with_resource(
+            SkipperServer::worktrees_resource_info(),
+            SkipperServer::worktrees_handler,
+            Some(SkipperServer::worktrees_visibility),
+        );
 
     #[cfg(feature = "github")]
     {

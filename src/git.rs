@@ -13,6 +13,7 @@ mod show;
 mod status;
 mod sync;
 pub mod tools;
+mod worktree;
 
 #[cfg(test)]
 pub(crate) mod test_support;
@@ -38,10 +39,15 @@ pub use status::StatusCounts;
 pub use status::StatusInfo;
 pub use sync::PushPlan;
 pub use sync::SyncOutcome;
+use sync::checked_ref;
 pub use sync::fetch;
 pub use sync::plan_push;
 pub use sync::pull;
 pub use sync::push;
+pub use worktree::GitWorktreeParams;
+pub use worktree::Worktree;
+pub use worktree::change as change_worktree;
+pub use worktree::list as worktrees;
 
 use std::path::Path;
 
