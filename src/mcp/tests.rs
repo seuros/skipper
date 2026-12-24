@@ -212,7 +212,9 @@ impl PushFixture {
     }
 
     async fn push(&self, capabilities: Value, mut extra: Value) -> Value {
-        extra["name"] = json!("git_push");
+        if extra["name"].is_null() {
+            extra["name"] = json!("git_push");
+        }
         if extra["arguments"].is_null() {
             extra["arguments"] = json!({"remotes": ["origin"]});
         }
@@ -569,4 +571,39 @@ async fn push_takes_the_spellings_of_a_ref_git_push_takes() {
         let result = fixture.push(forms(), asking(name)).await;
         assert_eq!(result["isError"], true, "{name}: {result}");
     }
+}
+
+fn removing(mut answer: Value) -> Value {
+    answer["name"] = json!("git_worktree");
+    answer["arguments"] = json!({"action": "remove", "path": "../topic", "force": true});
+    answer
+}
+
+#[tokio::test]
+async fn forced_worktree_removal_asks_only_when_it_discards_something() {
+    let fixture = PushFixture::new();
+    let topic = fixture.work.with_file_name("topic");
+    let add = || git(&fixture.work, &["worktree", "add", "-B", "topic", "../topic"]);
+
+    add();
+    let result = fixture.push(forms(), removing(json!({}))).await;
+    assert_eq!(result["structuredContent"]["branch"], "topic", "{result}");
+    assert!(!topic.exists(), "a clean worktree goes without asking");
+
+    add();
+    std::fs::write(topic.join("work.txt"), "work").unwrap();
+    let (prompt, state) = fixture.asked_again(removing(json!({}))).await;
+    assert!(prompt.contains("discards work.txt"), "{prompt}");
+    let result = fixture.push(forms(), removing(answering(&state, "decline", false))).await;
+    assert_eq!(result["isError"], true, "{result}");
+    assert!(topic.join("work.txt").exists());
+
+    std::fs::write(topic.join("later.txt"), "later").unwrap();
+    let approved = || removing(answering(&state, "accept", true));
+    let (prompt, state) = fixture.asked_again(approved()).await;
+    assert!(prompt.contains("later.txt"), "an approval covers only what it showed: {prompt}");
+
+    let result = fixture.push(forms(), removing(answering(&state, "accept", true))).await;
+    assert_ne!(result["isError"], true, "{result}");
+    assert!(!topic.exists());
 }

@@ -44,10 +44,13 @@ pub use sync::fetch;
 pub use sync::plan_push;
 pub use sync::pull;
 pub use sync::push;
-pub use worktree::GitWorktreeParams;
+pub use worktree::Discard;
+pub use worktree::Removal;
 pub use worktree::Worktree;
-pub use worktree::change as change_worktree;
+pub use worktree::add as add_worktree;
+pub use worktree::force_remove as force_remove_worktree;
 pub use worktree::list as worktrees;
+pub use worktree::remove as remove_worktree;
 
 use std::path::Path;
 

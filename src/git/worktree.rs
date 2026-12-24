@@ -11,7 +11,7 @@ use crate::git::{GitError, open_repo};
 
 const TIMEOUT: Duration = Duration::from_secs(110);
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Worktree {
     pub path: PathBuf,
     /// Null when bare.
@@ -28,44 +28,35 @@ pub struct Worktree {
     pub prunable: Option<String>,
 }
 
-#[derive(Debug, Clone, Copy, Deserialize, JsonSchema)]
-#[serde(rename_all = "lowercase")]
-pub enum GitWorktreeAction {
-    Add,
-    Remove,
+/// What a plain `git worktree remove` came to.
+pub enum Removal {
+    Done(Worktree),
+    /// Git refused: only force removes it, and that loses something.
+    Discards(Discard),
 }
 
-#[derive(Debug, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-#[schemars(deny_unknown_fields)]
-pub struct GitWorktreeParams {
-    action: GitWorktreeAction,
-    /// Worktree directory, absolute or relative to cwd.
-    path: String,
-    /// Add: branch to check out, created if missing. Omit to detach.
-    #[serde(default)]
-    branch: Option<String>,
-    /// Add: revision for a new branch or detached HEAD (default: HEAD).
-    #[serde(default)]
-    start_point: Option<String>,
-    /// Remove: discard uncommitted changes.
-    #[serde(default)]
-    force: bool,
+/// What force would throw away, settled before anyone is asked to approve it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Discard {
+    pub worktree: Worktree,
+    /// Why git refused.
+    pub reason: String,
+    pub changed: Vec<String>,
 }
 
-pub async fn change(
-    cwd: &Path,
-    GitWorktreeParams { action, path, branch, start_point, force }: GitWorktreeParams,
-) -> Result<Worktree, GitError> {
-    match action {
-        GitWorktreeAction::Add if force => {
-            Err(GitError::InvalidInput("force is only valid for remove".into()))
-        }
-        GitWorktreeAction::Add => add(cwd, &path, branch.as_deref(), start_point.as_deref()).await,
-        GitWorktreeAction::Remove if branch.is_some() || start_point.is_some() => {
-            Err(GitError::InvalidInput("branch and start_point are only valid for add".into()))
-        }
-        GitWorktreeAction::Remove => remove(cwd, &path, force).await,
+impl Discard {
+    pub fn summary(&self) -> String {
+        const SHOWN: usize = 10;
+        let Worktree { path, branch, .. } = &self.worktree;
+        let branch = branch.as_deref().unwrap_or("detached");
+        let lost = match self.changed.len() {
+            0 => String::new(),
+            n if n > SHOWN => {
+                format!("; discards {} and {} more", self.changed[..SHOWN].join(", "), n - SHOWN)
+            }
+            _ => format!("; discards {}", self.changed.join(", ")),
+        };
+        format!("force-remove worktree {} ({branch}): {}{lost}", path.display(), self.reason)
     }
 }
 
@@ -100,7 +91,7 @@ fn parse(record: &str, current: Option<&Path>) -> Worktree {
 
 /// Check out `branch` at `path`, creating it from `start_point` (default:
 /// HEAD) when it does not exist. Without a branch, HEAD is detached there.
-async fn add(
+pub async fn add(
     cwd: &Path,
     path: &str,
     branch: Option<&str>,
@@ -131,21 +122,34 @@ async fn add(
     find(cwd, path).await
 }
 
-/// Remove the worktree at `path`, keeping its branch. `force` discards
-/// uncommitted changes; git still refuses a locked or the main worktree.
-async fn remove(cwd: &Path, path: &str, force: bool) -> Result<Worktree, GitError> {
+/// Remove the worktree at `path`, keeping its branch, unless that loses
+/// something. Git never removes a locked or the main worktree.
+pub async fn remove(cwd: &Path, path: &str) -> Result<Removal, GitError> {
     let worktree = find(cwd, path).await?;
     if worktree.current {
         return Err(GitError::InvalidInput("cannot remove the worktree skipper runs in".into()));
     }
-    let mut args = vec!["worktree", "remove"];
-    if force {
-        args.push("--force");
+    let target = worktree.path.to_string_lossy();
+    let reason = match git(cwd, &["worktree", "remove", "--", &target]).await {
+        Ok(_) => return Ok(Removal::Done(worktree)),
+        Err(GitError::InvalidInput(reason)) => reason,
+        Err(e) => return Err(e),
+    };
+    let main = list(cwd).await?.first().is_some_and(|main| main.path == worktree.path);
+    if main || worktree.locked.is_some() {
+        return Err(GitError::InvalidInput(reason));
     }
-    let path = worktree.path.to_string_lossy();
-    args.extend(["--", &path]);
-    git(cwd, &args).await?;
-    Ok(worktree)
+    let changed = git(&worktree.path, &["status", "--porcelain", "-z", "--no-renames"]).await?;
+    let changed = changed.split('\0').filter_map(|entry| entry.get(3..)).map(str::to_owned);
+    let changed = changed.collect();
+    let reason = reason.trim_start_matches("fatal: ").to_owned();
+    Ok(Removal::Discards(Discard { worktree, reason, changed }))
+}
+
+/// Remove a worktree with everything uncommitted in it.
+pub async fn force_remove(cwd: &Path, worktree: &Worktree) -> Result<(), GitError> {
+    let target = worktree.path.to_string_lossy();
+    git(cwd, &["worktree", "remove", "--force", "--", &target]).await.map(drop)
 }
 
 async fn find(cwd: &Path, path: &str) -> Result<Worktree, GitError> {

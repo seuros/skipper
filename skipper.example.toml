@@ -39,8 +39,9 @@
 # Off by default, and read from the global config (~/.config/skipper/config.toml)
 # only: a repository's skipper.toml cannot turn them on. With confirm (the
 # default) each merge and push is put to the user through the client (MCP
-# elicitation); a client that cannot ask is refused. confirm = false lets
-# writes run unattended.
+# elicitation); a client that cannot ask relies on its own approval policy.
+# confirm = false lets writes run unattended. It also covers git_worktree
+# with force, whether or not writes are enabled.
 
 # [writes]
 # enabled = true

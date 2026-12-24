@@ -37,10 +37,11 @@ confirm = true   # default: ask before each merge or push
 With `confirm`, every merge and push is put to you through the client (MCP
 elicitation) with exactly what will happen, such as `push master to github,
 origin` or `rebase #6 "chore: release 0.6.0" (release → master)`, and runs only
-if you approve. A client that cannot ask is refused; `confirm = false` lets
-writes run unattended. Even then nothing forces or deletes: `+ref`, `a:b`
-and `-option` refspecs are refused, and a merge is pinned to the head sha it
-was checked at, so a push in between fails it.
+if you approve. So is `git_worktree` with `force`, when that would discard
+something. A client that cannot ask relies on its own approval policy;
+`confirm = false` lets writes run unattended. Even then no push forces or
+deletes: `+ref`, `a:b` and `-option` refspecs are refused, and a merge is
+pinned to the head sha it was checked at, so a push in between fails it.
 
 The destructive operations still exist in the CLIs. To delete a release, an
 agent calls `gh` directly, which your harness can allow or deny with one
@@ -189,7 +190,7 @@ Skipper speaks MCP over stdio. Add it to your client config:
 | `git_add` | git | Stage explicit paths |
 | `git_commit` | git | Commit staged changes, with trailers or amend |
 | `git_branch` | git | Create or delete a local branch |
-| `git_worktree` | git | Add or remove a worktree; removal keeps the branch |
+| `git_worktree` | git | Add or remove a worktree; removal keeps the branch; confirmed when `force` discards something |
 
 ## Resources
 

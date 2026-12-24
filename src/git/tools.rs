@@ -456,23 +456,6 @@ impl GitServer {
     ) -> ToolResult {
         run_git_tool(params.0, execute_git_branch_structured).await
     }
-
-    #[mcp_tool(
-        name = "git_worktree",
-        description = "Add or remove a worktree. Removal keeps the branch. \
-                       List: skipper://worktrees",
-        output = "crate::git::Worktree",
-        read_only = false,
-        destructive = true,
-        open_world = false
-    )]
-    async fn git_worktree(
-        &self,
-        _ctx: GitCtx<'_>,
-        params: Parameters<crate::git::GitWorktreeParams>,
-    ) -> Result<crate::git::Worktree, ToolError> {
-        Ok(crate::git::change_worktree(Path::new("."), params.0).await?)
-    }
 }
 
 fn execute_git_diff_structured_with_cancel(

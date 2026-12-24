@@ -7,6 +7,7 @@ pub mod gh_repo_list;
 pub mod git_fetch;
 pub mod git_pull;
 pub mod git_push;
+pub mod git_worktree;
 #[cfg(feature = "gitlab")]
 pub mod glab_project_list;
 #[cfg(feature = "github")]
@@ -191,6 +192,13 @@ fn tool_router() -> McpToolRouter<SkipperServer> {
             Some(SkipperServer::git_push_visibility),
             "git_push",
             Some(SkipperServer::git_push_tool_asks()),
+        )
+        .with_tool_at(
+            SkipperServer::git_worktree_tool_info(),
+            SkipperServer::git_worktree_handler,
+            Some(SkipperServer::git_worktree_visibility),
+            "git_worktree",
+            Some(SkipperServer::git_worktree_tool_asks()),
         );
 
     #[cfg(feature = "github")]
