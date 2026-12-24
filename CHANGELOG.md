@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.13.0](https://github.com/seuros/skipper/compare/skipper-v0.12.3...skipper-v0.13.0) (2026-12-24)
+
+
+### Features
+
+* manage git worktrees ([68935ad](https://github.com/seuros/skipper/commit/68935adb0955f8abbdbb0dd0bad21adaa952d0eb))
+
 ## [0.12.3](https://github.com/seuros/skipper/compare/skipper-v0.12.2...skipper-v0.12.3) (2026-12-18)
 
 
