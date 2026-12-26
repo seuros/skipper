@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.1](https://github.com/seuros/skipper/compare/skipper-v0.14.0...skipper-v0.14.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* **deps:** update mcp-host to 0.44.1 and mcp-wire to 0.6.0 ([ab0743c](https://github.com/seuros/skipper/commit/ab0743c10cc1925eaa7ff44935e9a44ec8b7d553))
+
 ## [0.14.0](https://github.com/seuros/skipper/compare/skipper-v0.13.0...skipper-v0.14.0) (2026-12-24)
 
 
