@@ -699,9 +699,9 @@ checksum = "0e9c71c2167ca323c882b99918929403426e2373ea17242ff5653e0d5e1058be"
 
 [[package]]
 name = "email_address"
-version = "0.2.10"
+version = "0.2.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5ab6bbd053d3cdc62ba3de82aae11530a97bbd5b3a572fbdbcd0f0e545e3ff21"
+checksum = "e079f19b08ca6239f47f8ba8509c11cf3ea30095831f7fed61441475edd8c449"
 dependencies = [
  "serde",
 ]
@@ -2721,9 +2721,9 @@ dependencies = [
 
 [[package]]
 name = "mcp-host"
-version = "0.41.0"
+version = "0.44.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8480ec4860a5bc20cd540fcfe5be32b4eee8a64280ecffca169a23376707982f"
+checksum = "75df4ddc01cdb4713ef8a421e0bb9dbae1ccd3fb62a36006ccc06d1332f0ec8c"
 dependencies = [
  "arc-swap",
  "base64",
@@ -2770,9 +2770,9 @@ dependencies = [
 
 [[package]]
 name = "mcp-wire"
-version = "0.5.0"
+version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b2ced50dcdb610862721db7ef4fcedf74e898e1b84bde12b55f9817354f81fbe"
+checksum = "62239ec7da3650734cb4b49fd48ab23eb85c68c964f9d26259cea2324208981a"
 dependencies = [
  "base64",
  "fluent-uri",
