@@ -81,7 +81,7 @@ under a non-interactive server. `tea login add` is still how you set it up.
 
 ## Requirements
 
-Building from source requires Rust 1.99 or newer. The repository pins Rust 1.99.0
+Building from source requires Rust 1.99 or newer. The repository pins Rust 1.100.1
 for local and release builds.
 
 | Provider | CLI | Minimum | Auth |
