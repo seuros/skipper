@@ -216,6 +216,21 @@ fn execute_git_add_stages_deletions_and_rejects_unsafe_paths() {
 }
 
 #[test]
+fn execute_git_add_bulk_deduplicates_in_request_order() {
+    let temp = tempdir().expect("tempdir");
+    let dir = temp.path();
+    git(dir, &["init"]);
+    let expected: Vec<_> = (0..40).rev().map(|i| format!("file-{i}.txt")).collect();
+    for path in &expected {
+        fs::write(dir.join(path), "content\n").expect("write file");
+    }
+    let mut paths = expected.clone();
+    paths.extend(expected.iter().map(|path| format!("./{path}")));
+    let added = execute_git_add_structured(dir, GitAddParams { paths }).expect("bulk add");
+    assert_eq!(added["staged"], serde_json::json!(expected));
+}
+
+#[test]
 fn execute_git_add_paths_are_relative_to_repository_root() {
     let temp = tempdir().expect("tempdir");
     let dir = temp.path();

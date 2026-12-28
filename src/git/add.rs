@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::path::Path;
 
 use gix::bstr::ByteSlice;
@@ -41,12 +42,19 @@ pub fn add(cwd: &Path, paths: &[String]) -> Result<AddResult, GitError> {
         .map_err(|e| GitError::Operation(format!("{e:#}")))?;
 
     let mut normalized_paths: Vec<String> = Vec::with_capacity(paths.len());
+    // Preserve first-request order, but avoid quadratic scans on bulk adds.
+    let mut seen = (paths.len() > 64).then(|| HashSet::with_capacity(paths.len()));
     for path in paths {
         let normalized = normalize_explicit_path(&index, path)?;
-        if !normalized_paths.contains(&normalized) {
+        let fresh = match &mut seen {
+            Some(seen) => seen.insert(normalized.clone()),
+            None => !normalized_paths.contains(&normalized),
+        };
+        if fresh {
             normalized_paths.push(normalized);
         }
     }
+    drop(seen);
 
     let unconflicted = gix::index::entry::Flags::from_stage(gix::index::entry::Stage::Unconflicted);
     let mut staged = Vec::new();

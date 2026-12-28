@@ -79,13 +79,16 @@ impl ApiResponse {
 /// buffer, so callers hand over the path as `format_args!` instead of a
 /// `String` of their own.
 pub fn rest_url(host: &str, path: impl Display) -> String {
-    let mut url = String::with_capacity(64);
-    let written = if host == "github.com" {
-        write!(url, "https://api.github.com/{path}")
+    // Leave room for a repository path and pagination parameters.
+    let mut url = String::with_capacity(96);
+    if host == "github.com" {
+        url.push_str("https://api.github.com/");
     } else {
-        write!(url, "https://{host}/api/v3/{path}")
-    };
-    written.expect("writing to a String cannot fail");
+        url.push_str("https://");
+        url.push_str(host);
+        url.push_str("/api/v3/");
+    }
+    write!(url, "{path}").expect("writing to a String cannot fail");
     url
 }
 
@@ -281,6 +284,12 @@ mod tests {
     fn rest_url_targets_api_host_or_enterprise_prefix() {
         assert_eq!(rest_url("github.com", "user"), "https://api.github.com/user");
         assert_eq!(rest_url("ghe.example", "user"), "https://ghe.example/api/v3/user");
+        let number = 345;
+        let path = format_args!("repos/seuros/skipper/pulls/{number}/commits?per_page=100");
+        assert_eq!(
+            rest_url("ghe.example", path),
+            "https://ghe.example/api/v3/repos/seuros/skipper/pulls/345/commits?per_page=100"
+        );
     }
 
     #[test]
