@@ -32,11 +32,14 @@ pub(crate) fn normalize_repo_relative_path(
         return Err(GitError::InvalidInput(messages.nul.to_string()));
     }
 
+    let escapes = || {
+        GitError::InvalidInput(format!(
+            "path must be repository-relative and may not escape the repository: {raw}"
+        ))
+    };
     let path = Path::new(raw);
     if path.is_absolute() {
-        return Err(GitError::InvalidInput(format!(
-            "path must be repository-relative and may not escape the repository: {raw}"
-        )));
+        return Err(escapes());
     }
 
     // Components are written straight into the result, `/`-joined.
@@ -57,9 +60,7 @@ pub(crate) fn normalize_repo_relative_path(
                 normalized.push_str(component);
             }
             Component::ParentDir | Component::RootDir | Component::Prefix(_) => {
-                return Err(GitError::InvalidInput(format!(
-                    "path must be repository-relative and may not escape the repository: {raw}"
-                )));
+                return Err(escapes());
             }
         }
     }

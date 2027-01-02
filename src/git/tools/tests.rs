@@ -52,6 +52,15 @@ fn show_params(file_path: &str) -> GitShowFileParams {
 }
 
 /// `git_commit` of `message`, no trailers.
+fn add_path(dir: &Path, path: &str) -> Result<serde_json::Value, GitToolError> {
+    execute_git_add_structured(dir, GitAddParams { paths: vec![path.to_string()] })
+}
+
+fn stage_alpha(dir: &Path) {
+    fs::write(dir.join("file.txt"), "alpha\n").expect("write file");
+    git(dir, &["add", "file.txt"]);
+}
+
 fn commit(dir: &Path, message: &str, amend: bool) -> Result<serde_json::Value, GitToolError> {
     execute_git_commit_structured(
         dir,

@@ -83,15 +83,16 @@ async fn watcher_delivery_honors_declared_capabilities_and_log_level() {
     }
 }
 
+fn environment(cwd: impl Into<PathBuf>) -> Arc<crate::environment::SkipperEnvironment> {
+    Arc::new(crate::environment::SkipperEnvironment::with_hosts(cwd, ForgeHosts::with_defaults()))
+}
+
 #[tokio::test]
 async fn registered_git_tools_negotiate_and_reject_invalid_arguments() {
     let server = Server::builder("skipper-test", "1")
         .with_tools(true)
         .with_environment(McpEnvironment {
-            env: Arc::new(crate::environment::SkipperEnvironment::with_hosts(
-                std::env::current_dir().unwrap(),
-                ForgeHosts::with_defaults(),
-            )),
+            env: environment(std::env::current_dir().unwrap()),
             registry: Arc::new(Registry::with_defaults(|_| true)),
             writes: WritesConfig::default(),
         })
@@ -155,10 +156,7 @@ impl PushFixture {
         git(&work, &["commit", "--allow-empty", "-m", "initial"]);
         git(&work, &["remote", "add", "origin", bare.to_str().unwrap()]);
 
-        let env = Arc::new(crate::environment::SkipperEnvironment::with_hosts(
-            &work,
-            ForgeHosts::with_defaults(),
-        ));
+        let env = environment(&work);
         let registry = Arc::new(Registry::with_defaults(|_| true));
         let writes = WritesConfig { enabled: true, confirm: true };
         let server = Server::builder("skipper-test", "1")
@@ -180,12 +178,7 @@ impl PushFixture {
                     env,
                     writes,
                     #[cfg(feature = "github")]
-                    pr_watcher: crate::pr_watch::PrWatcher::new(Arc::new(
-                        crate::environment::SkipperEnvironment::with_hosts(
-                            &work,
-                            ForgeHosts::with_defaults(),
-                        ),
-                    )),
+                    pr_watcher: crate::pr_watch::PrWatcher::new(environment(&work)),
                 }),
             )
             .unwrap();

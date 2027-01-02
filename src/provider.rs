@@ -301,22 +301,38 @@ impl<P: Provider> ProviderExt for P {
     }
 }
 
-/// Retry delays for a network call: ~1s doubling to 4s, jittered.
-const NETWORK_SHAPE: Exponential =
-    match Exponential::new(Duration::from_secs(1), 2.0, Duration::from_secs(4), 0.5) {
+pub(crate) const fn exponential(
+    base: Duration,
+    factor: f64,
+    cap: Duration,
+    jitter: f64,
+    invariant: &'static str,
+) -> Exponential {
+    match Exponential::new(base, factor, cap, jitter) {
         Some(shape) => shape,
-        None => panic!("network backoff: base within cap, doubling"),
-    };
+        None => panic!("{}", invariant),
+    }
+}
+
+/// Retry delays for a network call: ~1s doubling to 4s, jittered.
+const NETWORK_SHAPE: Exponential = exponential(
+    Duration::from_secs(1),
+    2.0,
+    Duration::from_secs(4),
+    0.5,
+    "network backoff: base within cap, doubling",
+);
 
 /// Re-probe delays for unreachable providers: ~5s doubling to a 60s cap,
 /// seven retries (a few minutes) before giving up.
 const REPROBE_BACKOFF: Retry = Retry::new(
-    Strategy::Exponential(
-        match Exponential::new(Duration::from_secs(5), 2.0, Duration::from_mins(1), 0.5) {
-            Some(shape) => shape,
-            None => panic!("reprobe backoff: base within cap, doubling"),
-        },
-    ),
+    Strategy::Exponential(exponential(
+        Duration::from_secs(5),
+        2.0,
+        Duration::from_mins(1),
+        0.5,
+        "reprobe backoff: base within cap, doubling",
+    )),
     NonZeroU8::new(8),
 );
 

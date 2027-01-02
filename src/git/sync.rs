@@ -152,12 +152,15 @@ const REF_RULES: [(&str, &str); 6] = [
     ("refs/remotes/", "/HEAD"),
 ];
 
+fn failed(e: &dyn fmt::Display) -> GitError {
+    GitError::Operation(e.to_string())
+}
+
 /// The remote ref `git push <remote> <name>` updates and the object it sends
 /// there, minus `remote.<name>.push`: a name matching one local ref goes to
 /// the ref of that name (to the branch's upstream under
 /// `push.default=upstream`), `HEAD` to the checked-out branch.
 fn settle(repo: &gix::Repository, name: &str) -> Result<(String, String), GitError> {
-    let failed = |e: &dyn fmt::Display| GitError::Operation(e.to_string());
     let find = |full: &str| match repo.try_find_reference(full) {
         Ok(found) => Ok(found.filter(|found| found.name().as_bstr() == full)),
         Err(e) => Err(failed(&e)),
@@ -218,7 +221,6 @@ fn settle(repo: &gix::Repository, name: &str) -> Result<(String, String), GitErr
 /// configured URL holding one is refused rather than read as two; a rewrite
 /// cannot add one, since git allows none in the `url.<base>` it puts in.
 async fn push_urls(cwd: &Path, remotes: &[String]) -> Result<Vec<Vec<String>>, GitError> {
-    let failed = |e: &dyn fmt::Display| GitError::Operation(e.to_string());
     let git = async |args: &[&str]| {
         let output = crate::executor::execute_in("git", args, cwd, &[], TIMEOUT).await;
         match output.map_err(|e| failed(&e))? {

@@ -108,9 +108,7 @@ impl GitHubProvider {
 
         let variables = Variables { owner: &repo.owner, name: &repo.name };
         let data: Data = self.graphql(&repo.host, OPEN_QUERY, &variables).await?;
-        let repository = data
-            .repository
-            .ok_or_else(|| CliError::no_target(format!("no repository {}", repo.full_name())))?;
+        let repository = data.repository.ok_or_else(|| no_repository(repo))?;
         Ok(repository.pull_requests.nodes.into_iter().map(Brief::into_open).collect())
     }
 
@@ -159,11 +157,7 @@ impl GitHubProvider {
 
         let variables = Variables { owner: &repo.owner, name: &repo.name, branch };
         let data: Data = self.graphql(&repo.host, BRANCH_QUERY, &variables).await?;
-        let prs = data
-            .repository
-            .ok_or_else(|| CliError::no_target(format!("no repository {}", repo.full_name())))?
-            .pull_requests
-            .nodes;
+        let prs = data.repository.ok_or_else(|| no_repository(repo))?.pull_requests.nodes;
         pick_branch_pr(head_owner, &prs).ok_or_else(|| {
             CliError::no_target(if prs.is_empty() {
                 format!("no pull request for {branch} in {}; pass the PR number", repo.full_name())
@@ -181,9 +175,7 @@ impl GitHubProvider {
             self.graphql::<OverviewData, _>(&repo.host, OVERVIEW_QUERY, &variables),
             self.check_snapshot(repo, number)
         );
-        let mut repository = data?
-            .repository
-            .ok_or_else(|| CliError::no_target(format!("no repository {}", repo.full_name())))?;
+        let mut repository = data?.repository.ok_or_else(|| no_repository(repo))?;
         let pull = repository.pull_request.take().ok_or_else(|| {
             CliError::no_target(format!("no pull request #{number} in {}", repo.full_name()))
         })?;
@@ -462,6 +454,10 @@ pub(super) struct BranchPr {
 #[derive(Deserialize)]
 pub(super) struct Owner {
     pub login: String,
+}
+
+fn no_repository(repo: &ForgeRepo) -> CliError {
+    CliError::no_target(format!("no repository {}", repo.full_name()))
 }
 
 /// A PR from this repo's own branch, open first, else the newest; else the one

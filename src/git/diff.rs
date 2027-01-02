@@ -120,9 +120,7 @@ pub(crate) fn diff_report_with_cancel(
         .workdir()
         .ok_or_else(|| GitError::Operation("repository has no worktree".to_string()))?;
     // Only read: the shared index is borrowed, not cloned.
-    let index = repo
-        .index_or_load_from_head_or_empty()
-        .map_err(|e| GitError::Operation(format!("{e:#}")))?;
+    let index = repo.index_or_load_from_head_or_empty().git_op()?;
 
     let base_tree = match scope {
         DiffScope::Worktree => None,

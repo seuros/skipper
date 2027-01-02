@@ -5,7 +5,6 @@ use crate::heartbeat::Heartbeat;
 use crate::pr_watch::{EventKind, EventKinds, PrEvent, PrSnapshot};
 use serde::Serialize;
 use std::sync::Arc;
-use std::time::Duration;
 
 #[derive(Deserialize, JsonSchema)]
 pub struct PrWatchParams {
@@ -67,7 +66,7 @@ impl SkipperServer {
             });
         };
 
-        let wait = Duration::from_secs(params.0.wait_secs.unwrap_or(600).clamp(10, 3600));
+        let wait = super::clamped_secs(params.0.wait_secs, 600, 10, 3600);
         let heartbeat = Heartbeat::new(
             ctx.progress(),
             wait,

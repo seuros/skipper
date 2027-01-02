@@ -129,6 +129,16 @@ fn test_retryable_is_network_and_server_errors_only() {
     )));
 }
 
+async fn failing(stderr: &'static str) -> (Result<u32>, u32) {
+    let calls = std::sync::atomic::AtomicU32::new(0);
+    let result = retrying(|| {
+        calls.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        async move { Err(CliError::execution_failed("gh", 1, stderr)) }
+    })
+    .await;
+    (result, calls.into_inner())
+}
+
 #[tokio::test(start_paused = true)]
 async fn test_retrying_retries_network_failures_only() {
     let calls = std::cell::Cell::new(0u32);
@@ -147,23 +157,13 @@ async fn test_retrying_retries_network_failures_only() {
     .unwrap();
     assert_eq!(value, 3);
 
-    let calls = std::cell::Cell::new(0u32);
-    let failed: Result<u32> = retrying(|| {
-        calls.set(calls.get() + 1);
-        async { Err(CliError::execution_failed("gh", 1, "HTTP 404: Not Found")) }
-    })
-    .await;
+    let (failed, calls) = failing("HTTP 404: Not Found").await;
     assert!(failed.is_err());
-    assert_eq!(calls.get(), 1);
+    assert_eq!(calls, 1);
 
-    let calls = std::cell::Cell::new(0u32);
-    let exhausted: Result<u32> = retrying(|| {
-        calls.set(calls.get() + 1);
-        async { Err(CliError::execution_failed("gh", 1, "read: connection reset by peer")) }
-    })
-    .await;
+    let (exhausted, calls) = failing("read: connection reset by peer").await;
     assert!(exhausted.unwrap_err().to_string().contains("connection reset"));
-    assert_eq!(calls.get(), 4);
+    assert_eq!(calls, 4);
 }
 
 fn check(name: &str, bucket: &'static str) -> PrCheck {

@@ -61,8 +61,8 @@ impl SkipperServer {
     ) -> Result<BuildWatchResult, ToolError> {
         let params = params.0;
         let provider = self.ci_provider(params.provider.as_deref())?;
-        let wait = Duration::from_secs(params.wait_secs.unwrap_or(60).clamp(10, 300));
-        let interval = Duration::from_secs(params.poll_secs.unwrap_or(10).clamp(5, 60));
+        let wait = super::clamped_secs(params.wait_secs, 60, 10, 300);
+        let interval = super::clamped_secs(params.poll_secs, 10, 5, 60);
 
         if let Some(rev) = params.commit {
             if params.run_id.is_some() {

@@ -129,6 +129,10 @@ fn release_chain() -> Vec<Step> {
     .expect("steps deserialize")
 }
 
+fn parse_steps(value: serde_json::Value) -> Vec<Step> {
+    serde_json::from_value(value).unwrap()
+}
+
 fn started() -> Timestamp {
     T0.parse().unwrap()
 }
@@ -183,17 +187,15 @@ async fn test_chain_fails_on_a_pr_closed_unmerged_or_a_failed_run() {
 #[tokio::test(start_paused = true)]
 async fn test_first_run_step_skips_runs_finished_before_the_call() {
     let forge = Release::new();
-    let unpinned: Vec<Step> = serde_json::from_value(serde_json::json!([
+    let unpinned = parse_steps(serde_json::json!([
         { "wait_for": "run_finished", "workflow": "Release" }
-    ]))
-    .unwrap();
+    ]));
     let outcome = run(&forge, &unpinned, Duration::from_hours(1), started(), &quiet()).await;
     assert_eq!(outcome.steps[0].run.as_ref().unwrap().id, "2");
 
-    let pinned: Vec<Step> = serde_json::from_value(serde_json::json!([
+    let pinned = parse_steps(serde_json::json!([
         { "wait_for": "run_finished", "branch": "v1.2.2" }
-    ]))
-    .unwrap();
+    ]));
     let forge = Release { run_starts: u64::MAX, ..Release::new() };
     let outcome = run(&forge, &pinned, Duration::from_hours(1), started(), &quiet()).await;
     assert!(outcome.completed);
@@ -205,21 +207,19 @@ async fn test_first_run_step_skips_runs_finished_before_the_call() {
 async fn test_commit_waits_for_its_own_run_on_a_reused_tag() {
     // Run 1 is an earlier, finished run; with the tag alone it would answer.
     let forge = Release::new();
-    let steps: Vec<Step> = serde_json::from_value(serde_json::json!([
+    let steps = parse_steps(serde_json::json!([
         { "wait_for": "run_finished", "workflow": "release", "commit": "2222222" }
-    ]))
-    .unwrap();
+    ]));
     let outcome = run(&forge, &steps, Duration::from_hours(1), started(), &quiet()).await;
 
     assert!(outcome.completed, "{outcome:?}");
     assert_eq!(outcome.steps[0].run.as_ref().unwrap().id, "2");
     assert!(outcome.waited_secs >= 400);
 
-    let after_merge: Vec<Step> = serde_json::from_value(serde_json::json!([
+    let after_merge = parse_steps(serde_json::json!([
         { "wait_for": "pr_merged", "pr": 7 },
         { "wait_for": "run_finished", "commit": "3333333" }
-    ]))
-    .unwrap();
+    ]));
     let outcome =
         run(&Release::new(), &after_merge, Duration::from_hours(1), started(), &quiet()).await;
     assert_eq!(outcome.steps[1].run.as_ref().unwrap().id, "3");
@@ -227,21 +227,21 @@ async fn test_commit_waits_for_its_own_run_on_a_reused_tag() {
 
 #[test]
 fn test_validate_names_the_step_to_fix() {
-    let steps = |value| serde_json::from_value::<Vec<Step>>(value).unwrap();
-
     assert!(validate(&release_chain()).is_ok());
     assert!(validate(&[]).unwrap_err().contains("1 to 6"));
-    let error = validate(&steps(serde_json::json!([{ "wait_for": "pr_opened" }]))).unwrap_err();
+    let error =
+        validate(&parse_steps(serde_json::json!([{ "wait_for": "pr_opened" }]))).unwrap_err();
     assert!(error.contains("step 0 (pr_opened)"), "{error}");
-    let error = validate(&steps(serde_json::json!([{ "wait_for": "pr_merged" }]))).unwrap_err();
+    let error =
+        validate(&parse_steps(serde_json::json!([{ "wait_for": "pr_merged" }]))).unwrap_err();
     assert!(error.contains("needs `pr`"), "{error}");
-    let error = validate(&steps(serde_json::json!([
+    let error = validate(&parse_steps(serde_json::json!([
         { "wait_for": "pr_merged", "pr": 3 },
         { "wait_for": "run_finished", "workflow": " " }
     ])))
     .unwrap_err();
     assert!(error.contains("step 1 (run_finished)"), "{error}");
-    let error = validate(&steps(serde_json::json!([
+    let error = validate(&parse_steps(serde_json::json!([
         { "wait_for": "run_finished", "commit": "abc" }
     ])))
     .unwrap_err();

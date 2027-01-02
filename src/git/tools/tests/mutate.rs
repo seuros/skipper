@@ -10,9 +10,7 @@ fn execute_git_add_and_commit_create_initial_and_followup_commits() {
     let file = dir.join("file.txt");
     fs::write(&file, "alpha\n").expect("write file");
 
-    let added =
-        execute_git_add_structured(dir, GitAddParams { paths: vec!["file.txt".to_string()] })
-            .expect("add");
+    let added = add_path(dir, "file.txt").expect("add");
     assert_eq!(added["staged"], serde_json::json!(["file.txt"]));
     assert_eq!(added["removed"], serde_json::json!([]));
 
@@ -47,8 +45,7 @@ fn execute_git_add_and_commit_create_initial_and_followup_commits() {
     fs::write(&file, "beta\n").expect("modify tracked file");
     fs::write(dir.join("untracked.txt"), "leave me out\n").expect("write untracked file");
 
-    execute_git_add_structured(dir, GitAddParams { paths: vec!["file.txt".to_string()] })
-        .expect("stage tracked file");
+    add_path(dir, "file.txt").expect("stage tracked file");
     commit(dir, "update tracked file", false).expect("followup commit");
 
     assert_eq!(git_output(dir, &["show", "HEAD:file.txt"]), "beta\n");
@@ -67,8 +64,7 @@ fn execute_git_commit_appends_structured_trailers_and_returns_them() {
     let dir = temp.path();
 
     init_repo(dir);
-    fs::write(dir.join("file.txt"), "alpha\n").expect("write file");
-    git(dir, &["add", "file.txt"]);
+    stage_alpha(dir);
 
     let committed = execute_git_commit_structured(
         dir,
@@ -136,8 +132,7 @@ fn execute_git_commit_rejects_invalid_structured_trailers() {
     let dir = temp.path();
 
     init_repo(dir);
-    fs::write(dir.join("file.txt"), "alpha\n").expect("write file");
-    git(dir, &["add", "file.txt"]);
+    stage_alpha(dir);
 
     let invalid = [
         (
@@ -192,26 +187,18 @@ fn execute_git_add_stages_deletions_and_rejects_unsafe_paths() {
     git(dir, &["commit", "-m", "initial"]);
 
     fs::remove_file(dir.join("tracked.txt")).expect("remove tracked file");
-    let deleted =
-        execute_git_add_structured(dir, GitAddParams { paths: vec!["tracked.txt".to_string()] })
-            .expect("stage deletion");
+    let deleted = add_path(dir, "tracked.txt").expect("stage deletion");
     assert_eq!(deleted["removed"], serde_json::json!(["tracked.txt"]));
 
     fs::write(dir.join(".gitignore"), "*.log\n").expect("write ignore file");
     fs::write(dir.join("ignored.log"), "ignored\n").expect("write ignored file");
-    let ignored =
-        execute_git_add_structured(dir, GitAddParams { paths: vec!["ignored.log".to_string()] })
-            .expect_err("ignored file must fail");
+    let ignored = add_path(dir, "ignored.log").expect_err("ignored file must fail");
     assert!(ignored.to_string().contains("path is ignored: ignored.log"));
 
-    let traversal =
-        execute_git_add_structured(dir, GitAddParams { paths: vec!["../outside.txt".to_string()] })
-            .expect_err("path traversal must fail");
+    let traversal = add_path(dir, "../outside.txt").expect_err("path traversal must fail");
     assert!(traversal.to_string().contains("may not escape the repository"));
 
-    let directory =
-        execute_git_add_structured(dir, GitAddParams { paths: vec![".git".to_string()] })
-            .expect_err("git directory must fail");
+    let directory = add_path(dir, ".git").expect_err("git directory must fail");
     assert!(directory.to_string().contains("Git directory"));
 }
 
@@ -256,8 +243,7 @@ fn execute_git_commit_preserves_an_unchecked_out_gitlink() {
 
     init_repo(dir);
 
-    fs::write(dir.join("file.txt"), "alpha\n").expect("write file");
-    git(dir, &["add", "file.txt"]);
+    stage_alpha(dir);
     git(dir, &["commit", "-m", "initial"]);
 
     let gitlink_id = git_output(dir, &["rev-parse", "HEAD"]).trim().to_string();
@@ -265,8 +251,7 @@ fn execute_git_commit_preserves_an_unchecked_out_gitlink() {
     git(dir, &["commit", "-m", "add gitlink"]);
 
     fs::write(dir.join("file.txt"), "beta\n").expect("modify file");
-    execute_git_add_structured(dir, GitAddParams { paths: vec!["file.txt".to_string()] })
-        .expect("stage file");
+    add_path(dir, "file.txt").expect("stage file");
     commit(dir, "update file", false).expect("commit while preserving gitlink");
 
     assert!(
@@ -309,8 +294,7 @@ fn git_add_and_commit_stage_only_the_checked_out_submodule_pin() {
     git(&sub, &["checkout", pin.trim()]);
     fs::write(sub.join("file.txt"), "dirty\n").expect("dirty submodule");
 
-    let add =
-        |path: &str| execute_git_add_structured(dir, GitAddParams { paths: vec![path.into()] });
+    let add = |path: &str| add_path(dir, path);
     add("sub/file.txt").expect_err("cannot stage a child of a gitlink");
     let added = add("sub").expect("stage pin");
     assert_eq!(added["staged"], serde_json::json!(["sub"]));
@@ -329,8 +313,7 @@ fn git_add_and_commit_stage_only_the_checked_out_submodule_pin() {
     git(&child, &["config", "user.email", "test@example.com"]);
     git(&child, &["config", "user.name", "Test"]);
     fs::write(child.join("file.txt"), "submodule commit\n").expect("write");
-    execute_git_add_structured(&child, GitAddParams { paths: vec!["file.txt".into()] })
-        .expect("add");
+    add_path(&child, "file.txt").expect("add");
     commit(&child, "child only", false).expect("commit in child");
     assert_eq!(git_output(dir, &["rev-parse", "HEAD:sub"]), pin);
     git(dir, &["submodule", "deinit", "-f", "sub"]);
@@ -347,8 +330,7 @@ fn execute_git_commit_amends_message_and_includes_staged_changes() {
     let dir = temp.path();
 
     init_repo(dir);
-    fs::write(dir.join("file.txt"), "alpha\n").expect("write file");
-    git(dir, &["add", "file.txt"]);
+    stage_alpha(dir);
     git(dir, &["commit", "-m", "initial"]);
     fs::write(dir.join("second.txt"), "second\n").expect("write second file");
     git(dir, &["add", "second.txt"]);
@@ -375,8 +357,7 @@ fn execute_git_commit_amends_message_and_includes_staged_changes() {
     assert_eq!(git_output(dir, &["rev-list", "--count", "HEAD"]), "2\n");
 
     fs::write(dir.join("second.txt"), "updated\n").expect("update second file");
-    execute_git_add_structured(dir, GitAddParams { paths: vec!["second.txt".to_string()] })
-        .expect("stage amended content");
+    add_path(dir, "second.txt").expect("stage amended content");
     let with_changes =
         commit(dir, "second, revised again", true).expect("amend with staged change");
 

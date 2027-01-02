@@ -6,7 +6,6 @@ use crate::heartbeat::Heartbeat;
 use crate::provider::github::{DatedRun, GitHubProvider, OpenPr, PrState};
 use crate::watch_until::{Forge, Outcome, Step};
 use crate::workspace::ForgeRepo;
-use std::time::Duration;
 
 #[derive(Deserialize, JsonSchema)]
 pub struct WatchUntilParams {
@@ -58,7 +57,7 @@ impl SkipperServer {
 
         let repo = crate::workspace::select_on(&self.env, "github", params.repo.as_deref())
             .map_err(|e| cli_error(e.into()))?;
-        let wait = Duration::from_secs(params.wait_secs.unwrap_or(3600).clamp(30, 14_400));
+        let wait = super::clamped_secs(params.wait_secs, 3600, 30, 14_400);
         let forge = GithubForge { gh: GitHubProvider::new(), repo };
 
         let heartbeat = Heartbeat::new(ctx.progress(), wait, "the first step");

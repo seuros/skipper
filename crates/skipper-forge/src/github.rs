@@ -63,11 +63,12 @@ impl ApiResponse {
         let reason = serde_json::from_slice::<Message>(&self.body).map(|m| m.message);
         match (self.status, reason) {
             (401, _) => Error::AuthRequired,
-            (status, Ok(reason)) => {
-                Error::Status { api: API, status, message: format!("{what}: {reason}") }
-            }
-            (status, Err(_)) => {
-                Error::Status { api: API, status, message: format!("{what}: HTTP {status}") }
+            (status, reason) => {
+                let message = match reason {
+                    Ok(reason) => format!("{what}: {reason}"),
+                    Err(_) => format!("{what}: HTTP {status}"),
+                };
+                Error::Status { api: API, status, message }
             }
         }
     }

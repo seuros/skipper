@@ -43,6 +43,11 @@ pub struct SkipperServer {
 }
 
 #[cfg(any(feature = "github", feature = "gitlab"))]
+fn clamped_secs(value: Option<u64>, default: u64, min: u64, max: u64) -> std::time::Duration {
+    std::time::Duration::from_secs(value.unwrap_or(default).clamp(min, max))
+}
+
+#[cfg(any(feature = "github", feature = "gitlab"))]
 pub(super) const CI_PROVIDERS: &[&str] = &["github", "gitlab"];
 
 #[cfg(any(feature = "github", feature = "gitlab"))]

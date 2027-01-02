@@ -4,7 +4,6 @@ use super::{
 use crate::heartbeat::Heartbeat;
 use crate::provider::github::{CheckCounts, PrCheck};
 use serde::Serialize;
-use std::time::Duration;
 
 #[derive(Deserialize, JsonSchema)]
 pub struct PrBuildWaitParams {
@@ -73,8 +72,8 @@ impl SkipperServer {
 
         let (gh, repo, pr) = self.locate_pr(params.0.repo.as_deref(), params.0.pr).await?;
         let fail_fast = params.0.fail_fast.unwrap_or(true);
-        let timeout = Duration::from_secs(params.0.timeout_secs.unwrap_or(1800).clamp(30, 3600));
-        let interval = Duration::from_secs(params.0.poll_secs.unwrap_or(10).clamp(5, 60));
+        let timeout = super::clamped_secs(params.0.timeout_secs, 1800, 30, 3600);
+        let interval = super::clamped_secs(params.0.poll_secs, 10, 5, 60);
 
         let target = format!("PR #{pr} checks in {}", repo.full_name());
         let heartbeat = Heartbeat::new(ctx.progress(), timeout, target.as_str());

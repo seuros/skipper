@@ -17,24 +17,12 @@ impl GitHubProvider {
         branch: Option<&str>,
         limit: usize,
     ) -> Result<Vec<BuildRun>> {
-        #[derive(Deserialize)]
-        struct Runs {
-            workflow_runs: Vec<WorkflowRun>,
-        }
-        let branch = fmt::from_fn(|f| match branch {
-            Some(branch) => write!(f, "&branch={}", urlencoding::encode(branch)),
-            None => Ok(()),
-        });
-        let url = rest_url(
-            &repo.host,
-            format_args!(
-                "{}/actions/runs?per_page={}{branch}",
-                repo_path(repo),
-                limit.clamp(1, super::PAGE)
-            ),
+        let url = runs_url(
+            repo,
+            format_args!("per_page={}{}", limit.clamp(1, super::PAGE), on_branch(branch)),
         );
-        let runs: Runs = self.api_json_at(&repo.host, &url).await?;
-        Ok(runs.workflow_runs.into_iter().map(Into::into).collect())
+        let runs = self.workflow_runs(repo, &url).await?;
+        Ok(runs.into_iter().map(Into::into).collect())
     }
 
     /// The 50 newest workflow runs of `repo` (on `branch` or tag when given)
@@ -44,21 +32,9 @@ impl GitHubProvider {
         repo: &ForgeRepo,
         branch: Option<&str>,
     ) -> Result<Vec<DatedRun>> {
-        #[derive(Deserialize)]
-        struct Runs {
-            workflow_runs: Vec<WorkflowRun>,
-        }
-        let branch = fmt::from_fn(|f| match branch {
-            Some(branch) => write!(f, "&branch={}", urlencoding::encode(branch)),
-            None => Ok(()),
-        });
-        let url = rest_url(
-            &repo.host,
-            format_args!("{}/actions/runs?per_page=50{branch}", repo_path(repo)),
-        );
-        let runs: Runs = self.api_json_at(&repo.host, &url).await?;
+        let url = runs_url(repo, format_args!("per_page=50{}", on_branch(branch)));
+        let runs = self.workflow_runs(repo, &url).await?;
         Ok(runs
-            .workflow_runs
             .into_iter()
             .map(|mut run| DatedRun {
                 created_at: run.created_at.take(),
@@ -70,21 +46,21 @@ impl GitHubProvider {
 
     /// Every workflow run of commit `sha`.
     pub async fn commit_runs(&self, repo: &ForgeRepo, sha: &str) -> Result<Vec<BuildRun>> {
+        let url = runs_url(
+            repo,
+            format_args!("head_sha={}&per_page={}", urlencoding::encode(sha), super::PAGE),
+        );
+        let runs = self.workflow_runs(repo, &url).await?;
+        Ok(runs.into_iter().map(Into::into).collect())
+    }
+
+    async fn workflow_runs(&self, repo: &ForgeRepo, url: &str) -> Result<Vec<WorkflowRun>> {
         #[derive(Deserialize)]
         struct Runs {
             workflow_runs: Vec<WorkflowRun>,
         }
-        let url = rest_url(
-            &repo.host,
-            format_args!(
-                "{}/actions/runs?head_sha={}&per_page={}",
-                repo_path(repo),
-                urlencoding::encode(sha),
-                super::PAGE
-            ),
-        );
-        let runs: Runs = self.api_json_at(&repo.host, &url).await?;
-        Ok(runs.workflow_runs.into_iter().map(Into::into).collect())
+        let runs: Runs = self.api_json_at(&repo.host, url).await?;
+        Ok(runs.workflow_runs)
     }
 
     pub async fn run(&self, repo: &ForgeRepo, id: &str) -> Result<BuildRun> {
@@ -120,6 +96,17 @@ impl GitHubProvider {
 }
 
 /// `repos/{owner}/{name}`, written straight into the URL being built.
+fn runs_url(repo: &ForgeRepo, query: fmt::Arguments<'_>) -> String {
+    rest_url(&repo.host, format_args!("{}/actions/runs?{query}", repo_path(repo)))
+}
+
+fn on_branch(branch: Option<&str>) -> impl fmt::Display + '_ {
+    fmt::from_fn(move |f| match branch {
+        Some(branch) => write!(f, "&branch={}", urlencoding::encode(branch)),
+        None => Ok(()),
+    })
+}
+
 pub(super) fn repo_path(repo: &ForgeRepo) -> impl fmt::Display + '_ {
     fmt::from_fn(move |f| {
         write!(f, "repos/{}/{}", urlencoding::encode(&repo.owner), urlencoding::encode(&repo.name))

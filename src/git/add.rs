@@ -5,6 +5,7 @@ use gix::bstr::ByteSlice;
 use serde::Serialize;
 
 use crate::git::error::GitError;
+use crate::git::ext::GitResultExt;
 use crate::git::ext::RepoRelativePathMessages;
 use crate::git::ext::normalize_repo_relative_path;
 use crate::git::open_repo;
@@ -27,19 +28,15 @@ pub fn add(cwd: &Path, paths: &[String]) -> Result<AddResult, GitError> {
         return Err(GitError::Unsupported("git_add requires a non-bare repository".to_string()));
     }
 
-    let mut index = repo
-        .index_or_load_from_head_or_empty()
-        .map_err(|e| GitError::Operation(format!("{e:#}")))?
-        .into_owned();
-    let (mut pipeline, _) =
-        repo.filter_pipeline(None).map_err(|e| GitError::Operation(format!("{e:#}")))?;
+    let mut index = repo.index_or_load_from_head_or_empty().git_op()?.into_owned();
+    let (mut pipeline, _) = repo.filter_pipeline(None).git_op()?;
     let mut excludes = repo
         .excludes(
             &index,
             None,
             gix::worktree::stack::state::ignore::Source::WorktreeThenIdMappingIfNotSkipped,
         )
-        .map_err(|e| GitError::Operation(format!("{e:#}")))?;
+        .git_op()?;
 
     let mut normalized_paths: Vec<String> = Vec::with_capacity(paths.len());
     // Preserve first-request order, but avoid quadratic scans on bulk adds.
@@ -84,12 +81,7 @@ pub fn add(cwd: &Path, paths: &[String]) -> Result<AddResult, GitError> {
         };
 
         let mode = worktree_mode(&metadata, &display_path, gitlink)?;
-        if tracked.is_none()
-            && excludes
-                .at_entry(path, Some(mode))
-                .map_err(|e| GitError::Operation(format!("{e:#}")))?
-                .is_excluded()
-        {
+        if tracked.is_none() && excludes.at_entry(path, Some(mode)).git_op()?.is_excluded() {
             return Err(GitError::IgnoredPath(display_path));
         }
 
@@ -99,8 +91,7 @@ pub fn add(cwd: &Path, paths: &[String]) -> Result<AddResult, GitError> {
                 "incompatible submodule object format: {display_path}"
             )));
         }
-        let stat = gix::index::entry::Stat::from_fs(&metadata)
-            .map_err(|e| GitError::Operation(format!("{e:#}")))?;
+        let stat = gix::index::entry::Stat::from_fs(&metadata).git_op()?;
         if let Some(entry) =
             index.entry_mut_by_path_and_stage(path, gix::index::entry::Stage::Unconflicted)
         {
@@ -128,9 +119,7 @@ pub fn add(cwd: &Path, paths: &[String]) -> Result<AddResult, GitError> {
     }
 
     index.remove_tree();
-    index
-        .write(gix::index::write::Options::default())
-        .map_err(|e| GitError::Operation(format!("{e:#}")))?;
+    index.write(gix::index::write::Options::default()).git_op()?;
 
     Ok(AddResult { staged, removed })
 }
@@ -157,10 +146,7 @@ fn worktree_entry(
     path: &gix::bstr::BStr,
     gitlink: bool,
 ) -> Result<(gix::ObjectId, gix::objs::tree::EntryKind), GitError> {
-    let Some((id, kind, _)) = pipeline
-        .worktree_file_to_object(path, index)
-        .map_err(|e| GitError::Operation(format!("{e:#}")))?
-    else {
+    let Some((id, kind, _)) = pipeline.worktree_file_to_object(path, index).git_op()? else {
         return Err(GitError::Unsupported(format!("cannot stage {path}")));
     };
     if (kind == gix::objs::tree::EntryKind::Commit) != gitlink {

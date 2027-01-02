@@ -105,10 +105,7 @@ impl SkipperServer {
         let spec = ctx.get_uri_param("repo");
         let (gh, repo, pr) = pr_target(&self.env, spec, pr).await?;
         let overview = gh.pr_overview(&repo, pr).await.map_err(forge_error)?;
-        json_resource(
-            with_repo(format_args!("skipper://pr/{number}"), spec),
-            &Source::repo(repo, overview),
-        )
+        repo_resource(format_args!("skipper://pr/{number}"), spec, repo, overview)
     }
 
     #[cfg(feature = "github")]
@@ -152,10 +149,7 @@ impl SkipperServer {
         }
 
         let matrix = Matrix { pr, conclusion: counts.conclusion(), counts, workflows };
-        json_resource(
-            with_repo(format_args!("skipper://pr/{number}/checks"), spec),
-            &Source::repo(repo, matrix),
-        )
+        repo_resource(format_args!("skipper://pr/{number}/checks"), spec, repo, matrix)
     }
 
     #[cfg(feature = "github")]
@@ -177,10 +171,7 @@ impl SkipperServer {
         let spec = ctx.get_uri_param("repo");
         let (gh, repo, pr) = pr_target(&self.env, spec, pr).await?;
         let files = gh.pr_files(&repo, pr).await.map_err(forge_error)?;
-        json_resource(
-            with_repo(format_args!("skipper://pr/{number}/files"), spec),
-            &Source::repo(repo, Files { pr, files }),
-        )
+        repo_resource(format_args!("skipper://pr/{number}/files"), spec, repo, Files { pr, files })
     }
 
     #[cfg(feature = "github")]
@@ -195,10 +186,7 @@ impl SkipperServer {
         let (number, pr) = pr_param(&ctx)?;
         let spec = ctx.get_uri_param("repo");
         let (repo, discussion) = discussion(&self.env, spec, pr, "all").await?;
-        json_resource(
-            with_repo(format_args!("skipper://pr/{number}/comments"), spec),
-            &Source::repo(repo, discussion),
-        )
+        repo_resource(format_args!("skipper://pr/{number}/comments"), spec, repo, discussion)
     }
 
     #[cfg(feature = "github")]
@@ -214,10 +202,7 @@ impl SkipperServer {
         let kind = note_kind(&ctx)?;
         let spec = ctx.get_uri_param("repo");
         let (repo, discussion) = discussion(&self.env, spec, pr, kind).await?;
-        json_resource(
-            with_repo(format_args!("skipper://pr/{number}/comments/{kind}"), spec),
-            &Source::repo(repo, discussion),
-        )
+        repo_resource(format_args!("skipper://pr/{number}/comments/{kind}"), spec, repo, discussion)
     }
 
     #[cfg(feature = "github")]
@@ -406,6 +391,16 @@ impl<T> Source<T> {
     const fn forge(target: crate::workspace::ForgeRepo, data: T) -> Self {
         Self { forge: Some(target.forge), repo: target, data }
     }
+}
+
+#[cfg(feature = "github")]
+fn repo_resource(
+    uri: std::fmt::Arguments<'_>,
+    spec: Option<&str>,
+    repo: crate::workspace::ForgeRepo,
+    data: impl serde::Serialize,
+) -> ResourceResult {
+    json_resource(with_repo(uri, spec), &Source::repo(repo, data))
 }
 
 /// `uri` with the `repo` it was read with, formatted once.

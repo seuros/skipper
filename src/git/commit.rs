@@ -64,12 +64,10 @@ fn commit_inner(
     }
 
     // Only read: the shared index is borrowed, not cloned.
-    let index = repo
-        .index_or_load_from_head_or_empty()
-        .map_err(|e| GitError::Operation(format!("{e:#}")))?;
+    let index = repo.index_or_load_from_head_or_empty().git_op()?;
     reject_unsupported_index_entries(&index)?;
 
-    let head = repo.head().map_err(|e| GitError::Operation(format!("{e:#}")))?;
+    let head = repo.head().git_op()?;
     let parent_id = head.id().map(gix::Id::detach);
     let detached = head.is_detached();
     let branch = head.referent_name().map(|name| name.shorten().to_string());
@@ -86,12 +84,8 @@ fn commit_inner(
 
     let head_tree_id = match parent_id {
         Some(parent) => {
-            let commit =
-                repo.find_commit(parent).map_err(|e| GitError::Operation(format!("{e:#}")))?;
-            commit
-                .tree_id()
-                .map(gix::Id::detach)
-                .map_err(|e| GitError::Operation(format!("{e:#}")))?
+            let commit = repo.find_commit(parent).git_op()?;
+            commit.tree_id().map(gix::Id::detach).git_op()?
         }
         None => repo.empty_tree().id,
     };
@@ -103,8 +97,7 @@ fn commit_inner(
     committed_paths.sort();
     committed_paths.dedup();
 
-    let mut editor =
-        repo.edit_tree(repo.empty_tree().id).map_err(|e| GitError::Operation(format!("{e:#}")))?;
+    let mut editor = repo.edit_tree(repo.empty_tree().id).git_op()?;
     for entry in index.entries() {
         if entry.mode.is_sparse() {
             return Err(GitError::Unsupported("sparse indexes are not supported".to_string()));
@@ -112,11 +105,9 @@ fn commit_inner(
         let kind = entry.mode.to_tree_entry_mode().map(|mode| mode.kind()).ok_or_else(|| {
             GitError::Unsupported(format!("unsupported index mode for {}", entry.path(&index)))
         })?;
-        editor
-            .upsert(entry.path(&index), kind, entry.id)
-            .map_err(|e| GitError::Operation(format!("{e:#}")))?;
+        editor.upsert(entry.path(&index), kind, entry.id).git_op()?;
     }
-    let tree_id = editor.write().map_err(|e| GitError::Operation(format!("{e:#}")))?.detach();
+    let tree_id = editor.write().git_op()?.detach();
 
     let (commit_id, signed) = if let Some(head_id) = amend_head_id {
         amend_head(&repo, &head, head_id, &message, tree_id)?
@@ -316,6 +307,6 @@ fn collect_staged_paths(
             Ok(ControlFlow::Continue(()))
         },
     )
-    .map_err(|e| GitError::Operation(format!("{e:#}")))?;
+    .git_op()?;
     Ok(paths)
 }

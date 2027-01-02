@@ -453,10 +453,7 @@ impl PrWatcher {
                     if event.wanted(watched.until) {
                         delivered.push(PrEvent { pr: number, event: Arc::clone(&event) });
                     }
-                    watched.recent.push_back(event);
-                    if watched.recent.len() > RECENT {
-                        watched.recent.pop_front();
-                    }
+                    push_recent(&mut watched.recent, event);
                 }
                 watched.next_poll =
                     now + next_delay(watched.quiet, blocking, pending, &source.rate);
@@ -477,10 +474,7 @@ impl PrWatcher {
 
         if ended {
             if let Some(status) = state.prs.remove(&number).and_then(|w| w.status) {
-                state.ended.push_back(status);
-                if state.ended.len() > RECENT {
-                    state.ended.pop_front();
-                }
+                push_recent(&mut state.ended, status);
             }
         } else if let Some(watched) = state.prs.get_mut(&number) {
             watched.source = Some(source);
@@ -572,17 +566,28 @@ impl Drop for Blocker {
     }
 }
 
-const BLOCKING_POLL: Exponential =
-    match Exponential::new(Duration::from_secs(10), 1.5, Duration::from_mins(2), 0.2) {
-        Some(shape) => shape,
-        None => panic!("blocking poll: base within cap, growing"),
-    };
+fn push_recent<T>(queue: &mut VecDeque<T>, item: T) {
+    queue.push_back(item);
+    if queue.len() > RECENT {
+        queue.pop_front();
+    }
+}
 
-const IDLE_POLL: Exponential =
-    match Exponential::new(Duration::from_secs(10), 1.5, Duration::from_mins(5), 0.2) {
-        Some(shape) => shape,
-        None => panic!("idle poll: base within cap, growing"),
-    };
+const BLOCKING_POLL: Exponential = crate::provider::exponential(
+    Duration::from_secs(10),
+    1.5,
+    Duration::from_mins(2),
+    0.2,
+    "blocking poll: base within cap, growing",
+);
+
+const IDLE_POLL: Exponential = crate::provider::exponential(
+    Duration::from_secs(10),
+    1.5,
+    Duration::from_mins(5),
+    0.2,
+    "idle poll: base within cap, growing",
+);
 
 /// Next poll for one PR: 10s growing 1.5x per quiet poll, capped at 2 min
 /// while a call waits or 5 min otherwise; 30s at most while checks run.
