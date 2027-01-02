@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.2](https://github.com/seuros/skipper/compare/skipper-v0.14.1...skipper-v0.14.2) (2027-01-02)
+
+
+### Performance Improvements
+
+* deduplicate bulk adds and preallocate REST URLs ([709b178](https://github.com/seuros/skipper/commit/709b17852f055f2febe07e3d62853aabb698ef85))
+
 ## [0.14.1](https://github.com/seuros/skipper/compare/skipper-v0.14.0...skipper-v0.14.1) (2026-12-26)
 
 
